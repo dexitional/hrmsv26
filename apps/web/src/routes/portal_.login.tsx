@@ -91,9 +91,9 @@ function PortalLogin() {
           </div>
         </div>
         <div className="relative max-w-lg">
-          <p className="font-mono text-xs tracking-widest text-secondary uppercase">Staff Portal</p>
-          <p className="mt-4 text-4xl leading-tight font-extrabold">Your leave, circulars, records and requests - in one place</p>
-          <p className="mt-4 text-white/65">For staff, heads of units, deans, provosts and directors.</p>
+          <p className="font-mono text-xs tracking-widest text-secondary uppercase">University Staff Portal</p>
+          <p className="mt-4 text-4xl leading-tight font-extrabold">Unified access for all staff and leadership.</p>
+          <p className="mt-4 text-white/65">A centralized hub for academic, administrative, and support staff, heads of units, and senior management to handle official records, circulars, and daily requests.</p>
         </div>
         <div aria-hidden="true" className="h-[72px]" />
         <div
