@@ -33,15 +33,15 @@ function Circular() {
   if (!c) return <EmptyState title="Circular not found" />
   const inline = String(c.pdfUrl ?? '').includes('/api/circulars/public/')
   return (
-    <div className="space-y-6 text-[#32134b]">
+    <div className="space-y-6 text-primary">
       <nav aria-label="Back to circulars" className="flex items-center justify-between gap-3">
         <Link
           to="/portal/circulars"
-          className="inline-flex items-center gap-2 rounded-full text-xs font-semibold text-[#6b5978] transition hover:text-[#32134b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#583875]"
+          className="inline-flex items-center gap-2 rounded-full text-xs font-semibold text-muted-foreground transition hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
         >
           <ArrowLeft className="size-4" /> All circulars
         </Link>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6dfeb] bg-white px-3 py-1 text-[11px] text-[#6b5978]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1 text-[11px] text-muted-foreground">
           <Check className="size-3" /> Read
         </span>
       </nav>
@@ -49,13 +49,13 @@ function Circular() {
       <article
         id="circular-notice"
         aria-labelledby="circular-heading"
-        className="scroll-mt-6 overflow-hidden rounded-[26px] border border-[#e5e0e9] bg-white"
+        className="scroll-mt-6 overflow-hidden rounded-[26px] border border-border bg-white"
       >
-        <header className="border-b border-[#e5e0e9] bg-[#eee8f3] px-5 py-4 sm:px-8 sm:py-5">
+        <header className="border-b border-border bg-primary-soft px-5 py-4 sm:px-8 sm:py-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 max-w-3xl">
-              <p className="mb-2 flex items-center gap-2 text-[10px] font-semibold tracking-[0.16em] text-[#715b84] uppercase">
-                <span className="h-4 w-1 rounded-full bg-[#ee8c31]" /> Directorate of Human Resource
+              <p className="mb-2 flex items-center gap-2 text-[10px] font-semibold tracking-[0.16em] text-primary/70 uppercase">
+                <span className="h-4 w-1 rounded-full bg-secondary-strong" /> Directorate of Human Resource
               </p>
               <h1
                 id="circular-heading"
@@ -63,13 +63,13 @@ function Circular() {
               >
                 {c.subject}
               </h1>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#716779]">
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
                 {c.pdfUrl
                   ? 'Read the notice, explore the attached document and keep a copy for your records.'
                   : 'Read the full notice from the Directorate of Human Resource below.'}
               </p>
             </div>
-            <div className="flex max-w-full shrink-0 flex-col items-start gap-2 text-xs text-[#6b5978] sm:items-end">
+            <div className="flex max-w-full shrink-0 flex-col items-start gap-2 text-xs text-muted-foreground sm:items-end">
               {c.letterNo && (
                 <span className="max-w-full rounded-full border border-white/80 bg-white/65 px-3 py-1.5 font-mono text-[11px] break-all">
                   Ref. {c.letterNo}
@@ -83,13 +83,13 @@ function Circular() {
           </div>
         </header>
         <div className="px-5 py-6 sm:px-8 sm:py-8">
-          <div className="max-w-[80ch] text-[15px] leading-[1.9] break-words whitespace-pre-line text-[#655e6c]">
+          <div className="max-w-[80ch] text-[15px] leading-[1.9] break-words whitespace-pre-line text-muted-foreground">
             {c.message || 'The full circular is available in the attached document below.'}
           </div>
           {c.pdfUrl && (
             <a
               href="#circular-document"
-              className="mt-5 inline-flex items-center gap-2 border-b border-[#ee8c31] pb-1 text-xs font-medium transition hover:text-[#895a9c]"
+              className="mt-5 inline-flex items-center gap-2 border-b border-secondary-strong pb-1 text-xs font-medium transition hover:text-primary-hover"
             >
               View attached document <ArrowUpRight className="size-3.5" />
             </a>
@@ -101,27 +101,27 @@ function Circular() {
         <section
           id="circular-document"
           aria-labelledby="document-heading"
-          className="scroll-mt-6 overflow-hidden rounded-[22px] border border-[#e5e0e9] bg-white"
+          className="scroll-mt-6 overflow-hidden rounded-[22px] border border-border bg-white"
         >
           <header className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f1ebf6]">
-                <FileText className="size-5 text-[#73578a]" />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary-soft">
+                <FileText className="size-5 text-primary" />
               </span>
               <div className="min-w-0">
-                <p className="mb-0.5 text-[10px] tracking-widest text-[#9b8caa] uppercase">Attached document</p>
+                <p className="mb-0.5 text-[10px] tracking-widest text-subtle-foreground uppercase">Attached document</p>
                 <h2 id="document-heading" className="text-sm font-semibold break-all">
                   {c.attachmentName ?? 'Circular document'}
                 </h2>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" asChild className="border-[#e5deeb] text-[#583875] shadow-none">
+              <Button variant="outline" size="sm" asChild className="border-border text-primary shadow-none">
                 <a href={c.pdfUrl} target="_blank" rel="noreferrer">
                   <ExternalLink /> Open document
                 </a>
               </Button>
-              <Button size="sm" asChild className="bg-[#583875] text-white shadow-none hover:bg-[#43265c]">
+              <Button size="sm" asChild className="bg-primary text-primary-foreground shadow-none hover:bg-primary-hover">
                 <a href={c.pdfUrl} download>
                   <Download /> Download
                 </a>
@@ -132,10 +132,10 @@ function Circular() {
             <iframe
               src={c.pdfUrl}
               title={c.subject}
-              className="h-[75dvh] min-h-[24rem] w-full border-t border-[#e5e0e9] bg-[#f7f4f9]"
+              className="h-[75dvh] min-h-[24rem] w-full border-t border-border bg-muted"
             />
           ) : (
-            <div className="border-t border-[#f0ecf3] bg-[#faf8fc] px-5 py-8 text-sm text-[#766d7e] sm:px-8">
+            <div className="border-t border-border/60 bg-accent/40 px-5 py-8 text-sm text-muted-foreground sm:px-8">
               Use Open document to view this attachment.
             </div>
           )}
