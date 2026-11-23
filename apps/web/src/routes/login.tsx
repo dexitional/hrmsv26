@@ -1,3 +1,4 @@
+import { EmailPasswordRecoveryDialog } from '#/components/auth/email-password-recovery'
 import { useState } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
@@ -49,6 +50,7 @@ function GoogleMark() {
 }
 
 function LoginPage() {
+  const [recoveryOpen, setRecoveryOpen] = useState(false)
   const navigate = useNavigate()
   const { next, error: googleError } = Route.useSearch()
   const [devEmail, setDevEmail] = useState('')
@@ -213,8 +215,10 @@ function LoginPage() {
               </div>
             </div>
           )}
-          <p className="mb-4 w-full text-center text-xs font-medium text-muted-foreground">Powered by MIS-DICTS</p>
+          <button type="button" onClick={() => setRecoveryOpen(true)} className="-mt-3 text-center text-xs font-bold text-primary underline-offset-4 hover:underline">Forgot password?</button>
+          <p className="mx-auto mt-3 mb-4 rounded-full bg-primary/15 px-3 py-1 text-center text-xs font-medium text-primary">Powered by MIS-DICTS</p>
         </form>
+        <EmailPasswordRecoveryDialog open={recoveryOpen} onOpenChange={setRecoveryOpen} mode="admin" />
         <p className="mt-8 text-xs font-medium text-muted-foreground">All rights reserved, UCC-DHR &copy; {new Date().getFullYear()}</p>
       </div>
     </div>

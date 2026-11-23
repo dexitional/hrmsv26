@@ -5,7 +5,9 @@
 //              member and their reliever are released) and, when it ended within
 //              the last 7 days, the staff member is told it ended and when to resume;
 //            · staff whose granted leave ends within the next 3 days get a reminder;
-//            · staff celebrating their birthday get birthday wishes.
+//            · staff celebrating their birthday get birthday wishes;
+//            · Inbox reminders that are due (lib/inbox.ts: leave entitlement and
+//              usage, counselling, appraisal, next rank, appointment confirmation).
 //   nss    — 1 November, 07:00 GMT (caught up until 7 November if missed):
 //            personnel whose national service has ended are marked COMPLETED and
 //            thanked by SMS.
@@ -17,6 +19,7 @@ import { ACTIVE_IN, PLACEMENT, dobSql } from '../api/lib/hr'
 import { notify } from '../api/lib/messaging'
 import { birthday, leaveEnded, leaveReminder, nssThanks, greetingName, salutation } from '../api/lib/templates'
 import { properName } from '#/lib/text-case'
+import { sendScheduledReminders } from '../api/lib/inbox'
 
 export const DAILY_HOUR_GMT = 7
 export type JobName = 'daily' | 'nss'
@@ -129,6 +132,8 @@ export async function runJob(job: JobName, opts: { trigger: 'schedule' | 'manual
       await endFinishedLeave(t)
       await remindLeaveEnding(t)
       await sendBirthdays(t)
+      // Inbox only (no SMS or email); set INBOX_REMINDERS=false to stop them.
+      if (process.env.INBOX_REMINDERS !== 'false') for (const [k, n] of Object.entries(await sendScheduledReminders())) count(t, k, n)
     } else {
       await completeNationalService(Number(period), t)
     }

@@ -107,7 +107,7 @@ function CircularPage() {
                 <Trash2 /> Delete
               </Button>
             )}
-            {canEdit && draft && (
+            {canEdit && !running && (
               <Button variant="outline" asChild>
                 <Link to="/admin/circulars/$id/edit" params={{ id }}>
                   <Pencil /> Edit

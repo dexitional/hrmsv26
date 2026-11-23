@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { z } from 'zod'
-import { Briefcase, GitMerge, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { ArrowRight, Briefcase, GitMerge, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { STAFF_GROUPS } from '@hrms/db/types'
 import { api } from '#/lib/api-client'
 import { num } from '#/lib/format'
@@ -15,6 +15,7 @@ import { Button } from '#/components/ui/button'
 import { Input, NativeSelect } from '#/components/ui/input'
 import { Switch } from '#/components/ui/switch'
 import { StatCard } from '#/components/admin/charts'
+import { Combobox } from '#/components/admin/combobox'
 import { useConfirm } from '#/components/admin/confirm'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar } from '#/components/admin/data-table'
 import { Field } from '#/components/admin/form'
@@ -67,7 +68,7 @@ function JobsPage() {
   return (
     <>
       {dialog}
-      <JobDialog open={open} onOpenChange={setOpen} job={editing} />
+      <JobDialog open={open} onOpenChange={setOpen} job={editing} jobs={data ?? []} />
       <MergeDialog
         open={Boolean(merging)}
         onOpenChange={(o) => !o && setMerging(null)}
@@ -82,7 +83,7 @@ function JobsPage() {
       <PageHeader
         eyebrow="Utilities"
         title="Designations"
-        description="Jobs and ranks staff are appointed to, with their type, years to the next rank and how many staff hold them."
+        description="Jobs and ranks staff are appointed to, with their type, years to the next rank, the rank that follows and how many staff hold them."
         actions={
           canEdit && (
             <Button onClick={() => (setEditing(null), setOpen(true))}>
@@ -113,6 +114,17 @@ function JobsPage() {
           { header: 'Type', cell: (r) => (r.type ? <Badge tone={r.type === 'ACADEMIC' ? 'info' : 'neutral'} dot={false}>{r.type === 'ACADEMIC' ? 'Academic' : 'Non-academic'}</Badge> : '—') },
           { header: 'Category', cell: (r) => (r.staffGroup ? <Badge tone="brand" dot={false}>{r.staffGroup}</Badge> : '—') },
           { header: 'Years to next rank', align: 'center', cell: (r) => r.rankYears ?? '—' },
+          {
+            header: 'Next rank',
+            cell: (r) =>
+              r.nextJobTitle ? (
+                <span className="flex max-w-56 items-center gap-1 text-xs text-slate-700">
+                  <ArrowRight className="size-3 shrink-0 text-muted-foreground" /> <span className="truncate">{r.nextJobTitle}</span>
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              ),
+          },
           { header: 'Upgradable', align: 'center', cell: (r) => (r.upgradable === '1' ? 'Yes' : '—') },
           {
             header: 'Staff',
@@ -156,7 +168,7 @@ function JobsPage() {
   )
 }
 
-function JobDialog({ open, onOpenChange, job }: { open: boolean; onOpenChange: (o: boolean) => void; job: Row | null }) {
+function JobDialog({ open, onOpenChange, job, jobs }: { open: boolean; onOpenChange: (o: boolean) => void; job: Row | null; jobs: Array<Row> }) {
   const [error, setError] = useState<string | null>(null)
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm<In>({ resolver: zodResolver(jobSchema) })
   useEffect(() => {
@@ -166,6 +178,7 @@ function JobDialog({ open, onOpenChange, job }: { open: boolean; onOpenChange: (
       title: job?.title ?? '',
       type: job?.type ?? '',
       rankYears: job?.rankYears ?? '',
+      nextJobId: job?.nextJobId ?? '',
       staffGroup: job?.staffGroup ?? '',
       upgradable: job?.upgradable === '1',
       active: job ? job.active === '1' : true,
@@ -199,6 +212,20 @@ function JobDialog({ open, onOpenChange, job }: { open: boolean; onOpenChange: (
       </Field>
       <Field label="Years to next rank" error={errors.rankYears?.message}>
         <Input type="number" min={0} {...register('rankYears')} />
+      </Field>
+      <Field label="Next rank" hint="Optional: the designation a holder moves to after serving the years above." error={errors.nextJobId?.message} className="sm:col-span-2">
+        <Controller
+          control={control}
+          name="nextJobId"
+          render={({ field }) => (
+            <Combobox
+              options={jobs.filter((j) => j.active === '1' && j.id !== job?.id).map((j) => ({ value: j.id, label: j.title, hint: [j.type === 'ACADEMIC' ? 'Academic' : j.type ? 'Non-academic' : null, j.staffGroup].filter(Boolean).join(' · ') || undefined }))}
+              value={(field.value as number) || null}
+              onChange={(v) => field.onChange(v ?? '')}
+              placeholder="None"
+            />
+          )}
+        />
       </Field>
       <div className="flex flex-col justify-end gap-3 pb-1">
         <label className="flex items-center gap-3">

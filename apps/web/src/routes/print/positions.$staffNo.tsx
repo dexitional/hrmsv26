@@ -28,7 +28,7 @@ function PrintPositions() {
             rows={data!.positions.map((p, i) => [
               i + 1,
               p.title,
-              p.post ? POST_LABELS[p.post] : null,
+              p.post ? (p.postLabel ?? POST_LABELS[p.post] ?? p.post) : null,
               p.unitName,
               date(p.startDate),
               date(p.endDate),

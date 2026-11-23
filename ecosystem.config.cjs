@@ -25,6 +25,9 @@
 //   SCHEDULER_ENABLED=true (daily 07:00 GMT jobs: leave ending, reminders, birthdays; NSS on 1 November),
 //   LEGACY_HRMS_URL, LEGACY_PORTAL_URL (where old uploads are served),
 //   SEED_ADMIN_NAME / SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (only for db:seed).
+//   GSUITE_PASSWORD_RESET_ENABLED, GSUITE_DOMAIN, GSUITE_DELEGATED_ADMIN,
+//   GSUITE_CREDENTIALS_FILE (or GSUITE_SERVICE_ACCOUNT_EMAIL / GSUITE_PRIVATE_KEY)
+//   for institutional email recovery; requires Workspace delegation and live SMS.
 //   DEV_LOGIN and MESSAGING_SIMULATE are forced off below.
 //
 // nginx in front (HTTPS), proxying to 127.0.0.1:4030:

@@ -29,15 +29,18 @@ import { Route as AdminServiceDeskRouteImport } from './routes/admin/service-des
 import { Route as AdminTransfersRouteImport } from './routes/admin/transfers'
 import { Route as AdminUnitsRouteImport } from './routes/admin/units'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
+import { Route as AdminVehiclesRouteImport } from './routes/admin/vehicles'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as PortalDisciplinaryRouteImport } from './routes/portal/disciplinary'
+import { Route as PortalInboxRouteImport } from './routes/portal/inbox'
 import { Route as PortalLeaveRouteImport } from './routes/portal/leave'
 import { Route as PortalNotificationsRouteImport } from './routes/portal/notifications'
 import { Route as PortalPayslipsRouteImport } from './routes/portal/payslips'
 import { Route as PortalProfileRouteImport } from './routes/portal/profile'
 import { Route as PortalStudyRouteImport } from './routes/portal/study'
 import { Route as PortalTaxRouteImport } from './routes/portal/tax'
+import { Route as PortalVehiclesRouteImport } from './routes/portal/vehicles'
 import { Route as PortalLoginRouteImport } from './routes/portal_.login'
 import { Route as PrintTeamRouteImport } from './routes/print/team'
 import { Route as PrintUnitsRouteImport } from './routes/print/units'
@@ -71,6 +74,7 @@ import { Route as PrintLeaveApplicationIdRouteImport } from './routes/print/leav
 import { Route as PrintLeaveStaffNoRouteImport } from './routes/print/leave.$staffNo'
 import { Route as PrintPositionsStaffNoRouteImport } from './routes/print/positions.$staffNo'
 import { Route as PrintPromotionIdRouteImport } from './routes/print/promotion.$id'
+import { Route as PrintRelativeMedicalPassRelativeIdRouteImport } from './routes/print/relative-medical-pass.$relativeId'
 import { Route as PrintStaffStaffNoRouteImport } from './routes/print/staff.$staffNo'
 import { Route as PrintStudyIntentionIdRouteImport } from './routes/print/study-intention.$id'
 import { Route as PrintStudyLeaveIdRouteImport } from './routes/print/study-leave.$id'
@@ -192,6 +196,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminVehiclesRoute = AdminVehiclesRouteImport.update({
+  id: '/vehicles',
+  path: '/vehicles',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
@@ -205,6 +214,11 @@ const PortalIndexRoute = PortalIndexRouteImport.update({
 const PortalDisciplinaryRoute = PortalDisciplinaryRouteImport.update({
   id: '/disciplinary',
   path: '/disciplinary',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalInboxRoute = PortalInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const PortalLeaveRoute = PortalLeaveRouteImport.update({
@@ -235,6 +249,11 @@ const PortalStudyRoute = PortalStudyRouteImport.update({
 const PortalTaxRoute = PortalTaxRouteImport.update({
   id: '/tax',
   path: '/tax',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalVehiclesRoute = PortalVehiclesRouteImport.update({
+  id: '/vehicles',
+  path: '/vehicles',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const PortalLoginRoute = PortalLoginRouteImport.update({
@@ -403,6 +422,12 @@ const PrintPromotionIdRoute = PrintPromotionIdRouteImport.update({
   path: '/print/promotion/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrintRelativeMedicalPassRelativeIdRoute =
+  PrintRelativeMedicalPassRelativeIdRouteImport.update({
+    id: '/print/relative-medical-pass/$relativeId',
+    path: '/print/relative-medical-pass/$relativeId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PrintStaffStaffNoRoute = PrintStaffStaffNoRouteImport.update({
   id: '/print/staff/$staffNo',
   path: '/print/staff/$staffNo',
@@ -528,14 +553,17 @@ export interface FileRoutesByFullPath {
   '/admin/transfers': typeof AdminTransfersRoute
   '/admin/units': typeof AdminUnitsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
+  '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payslips': typeof PortalPayslipsRoute
   '/portal/profile': typeof PortalProfileRoute
   '/portal/study': typeof PortalStudyRoute
   '/portal/tax': typeof PortalTaxRoute
+  '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal/login': typeof PortalLoginRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
@@ -563,6 +591,7 @@ export interface FileRoutesByFullPath {
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
+  '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
@@ -610,14 +639,17 @@ export interface FileRoutesByTo {
   '/admin/transfers': typeof AdminTransfersRoute
   '/admin/units': typeof AdminUnitsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
+  '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payslips': typeof PortalPayslipsRoute
   '/portal/profile': typeof PortalProfileRoute
   '/portal/study': typeof PortalStudyRoute
   '/portal/tax': typeof PortalTaxRoute
+  '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal/login': typeof PortalLoginRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
@@ -645,6 +677,7 @@ export interface FileRoutesByTo {
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
+  '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
@@ -695,14 +728,17 @@ export interface FileRoutesById {
   '/admin/transfers': typeof AdminTransfersRoute
   '/admin/units': typeof AdminUnitsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
+  '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payslips': typeof PortalPayslipsRoute
   '/portal/profile': typeof PortalProfileRoute
   '/portal/study': typeof PortalStudyRoute
   '/portal/tax': typeof PortalTaxRoute
+  '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal_/login': typeof PortalLoginRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
@@ -730,6 +766,7 @@ export interface FileRoutesById {
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
+  '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
@@ -781,14 +818,17 @@ export interface FileRouteTypes {
     | '/admin/transfers'
     | '/admin/units'
     | '/admin/users'
+    | '/admin/vehicles'
     | '/api/$'
     | '/portal/disciplinary'
+    | '/portal/inbox'
     | '/portal/leave'
     | '/portal/notifications'
     | '/portal/payslips'
     | '/portal/profile'
     | '/portal/study'
     | '/portal/tax'
+    | '/portal/vehicles'
     | '/portal/login'
     | '/print/team'
     | '/print/units'
@@ -816,6 +856,7 @@ export interface FileRouteTypes {
     | '/print/leave/$staffNo'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
+    | '/print/relative-medical-pass/$relativeId'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
@@ -863,14 +904,17 @@ export interface FileRouteTypes {
     | '/admin/transfers'
     | '/admin/units'
     | '/admin/users'
+    | '/admin/vehicles'
     | '/api/$'
     | '/portal/disciplinary'
+    | '/portal/inbox'
     | '/portal/leave'
     | '/portal/notifications'
     | '/portal/payslips'
     | '/portal/profile'
     | '/portal/study'
     | '/portal/tax'
+    | '/portal/vehicles'
     | '/portal/login'
     | '/print/team'
     | '/print/units'
@@ -898,6 +942,7 @@ export interface FileRouteTypes {
     | '/print/leave/$staffNo'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
+    | '/print/relative-medical-pass/$relativeId'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
@@ -947,14 +992,17 @@ export interface FileRouteTypes {
     | '/admin/transfers'
     | '/admin/units'
     | '/admin/users'
+    | '/admin/vehicles'
     | '/api/$'
     | '/portal/disciplinary'
+    | '/portal/inbox'
     | '/portal/leave'
     | '/portal/notifications'
     | '/portal/payslips'
     | '/portal/profile'
     | '/portal/study'
     | '/portal/tax'
+    | '/portal/vehicles'
     | '/portal_/login'
     | '/print/team'
     | '/print/units'
@@ -982,6 +1030,7 @@ export interface FileRouteTypes {
     | '/print/leave/$staffNo'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
+    | '/print/relative-medical-pass/$relativeId'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
@@ -1029,6 +1078,7 @@ export interface RootRouteChildren {
   PrintLeaveStaffNoRoute: typeof PrintLeaveStaffNoRoute
   PrintPositionsStaffNoRoute: typeof PrintPositionsStaffNoRoute
   PrintPromotionIdRoute: typeof PrintPromotionIdRoute
+  PrintRelativeMedicalPassRelativeIdRoute: typeof PrintRelativeMedicalPassRelativeIdRoute
   PrintStaffStaffNoRoute: typeof PrintStaffStaffNoRoute
   PrintStudyIntentionIdRoute: typeof PrintStudyIntentionIdRoute
   PrintStudyLeaveIdRoute: typeof PrintStudyLeaveIdRoute
@@ -1178,6 +1228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/vehicles': {
+      id: '/admin/vehicles'
+      path: '/vehicles'
+      fullPath: '/admin/vehicles'
+      preLoaderRoute: typeof AdminVehiclesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -1197,6 +1254,13 @@ declare module '@tanstack/react-router' {
       path: '/disciplinary'
       fullPath: '/portal/disciplinary'
       preLoaderRoute: typeof PortalDisciplinaryRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/inbox': {
+      id: '/portal/inbox'
+      path: '/inbox'
+      fullPath: '/portal/inbox'
+      preLoaderRoute: typeof PortalInboxRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/portal/leave': {
@@ -1239,6 +1303,13 @@ declare module '@tanstack/react-router' {
       path: '/tax'
       fullPath: '/portal/tax'
       preLoaderRoute: typeof PortalTaxRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/vehicles': {
+      id: '/portal/vehicles'
+      path: '/vehicles'
+      fullPath: '/portal/vehicles'
+      preLoaderRoute: typeof PortalVehiclesRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/portal_/login': {
@@ -1472,6 +1543,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrintPromotionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/print/relative-medical-pass/$relativeId': {
+      id: '/print/relative-medical-pass/$relativeId'
+      path: '/print/relative-medical-pass/$relativeId'
+      fullPath: '/print/relative-medical-pass/$relativeId'
+      preLoaderRoute: typeof PrintRelativeMedicalPassRelativeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/staff/$staffNo': {
       id: '/print/staff/$staffNo'
       path: '/print/staff/$staffNo'
@@ -1631,6 +1709,7 @@ interface AdminRouteRouteChildren {
   AdminTransfersRoute: typeof AdminTransfersRoute
   AdminUnitsRoute: typeof AdminUnitsRoute
   AdminUsersRoute: typeof AdminUsersRoute
+  AdminVehiclesRoute: typeof AdminVehiclesRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminCircularsNewRoute: typeof AdminCircularsNewRoute
   AdminNssNewRoute: typeof AdminNssNewRoute
@@ -1666,6 +1745,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminTransfersRoute: AdminTransfersRoute,
   AdminUnitsRoute: AdminUnitsRoute,
   AdminUsersRoute: AdminUsersRoute,
+  AdminVehiclesRoute: AdminVehiclesRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminCircularsNewRoute: AdminCircularsNewRoute,
   AdminNssNewRoute: AdminNssNewRoute,
@@ -1702,12 +1782,14 @@ const PortalAppraisalSelfRouteWithChildren =
 
 interface PortalRouteRouteChildren {
   PortalDisciplinaryRoute: typeof PortalDisciplinaryRoute
+  PortalInboxRoute: typeof PortalInboxRoute
   PortalLeaveRoute: typeof PortalLeaveRoute
   PortalNotificationsRoute: typeof PortalNotificationsRoute
   PortalPayslipsRoute: typeof PortalPayslipsRoute
   PortalProfileRoute: typeof PortalProfileRoute
   PortalStudyRoute: typeof PortalStudyRoute
   PortalTaxRoute: typeof PortalTaxRoute
+  PortalVehiclesRoute: typeof PortalVehiclesRoute
   PortalIndexRoute: typeof PortalIndexRoute
   PortalAppraisalSelfRoute: typeof PortalAppraisalSelfRouteWithChildren
   PortalCircularsIdRoute: typeof PortalCircularsIdRoute
@@ -1733,12 +1815,14 @@ interface PortalRouteRouteChildren {
 
 const PortalRouteRouteChildren: PortalRouteRouteChildren = {
   PortalDisciplinaryRoute: PortalDisciplinaryRoute,
+  PortalInboxRoute: PortalInboxRoute,
   PortalLeaveRoute: PortalLeaveRoute,
   PortalNotificationsRoute: PortalNotificationsRoute,
   PortalPayslipsRoute: PortalPayslipsRoute,
   PortalProfileRoute: PortalProfileRoute,
   PortalStudyRoute: PortalStudyRoute,
   PortalTaxRoute: PortalTaxRoute,
+  PortalVehiclesRoute: PortalVehiclesRoute,
   PortalIndexRoute: PortalIndexRoute,
   PortalAppraisalSelfRoute: PortalAppraisalSelfRouteWithChildren,
   PortalCircularsIdRoute: PortalCircularsIdRoute,
@@ -1784,6 +1868,8 @@ const rootRouteChildren: RootRouteChildren = {
   PrintLeaveStaffNoRoute: PrintLeaveStaffNoRoute,
   PrintPositionsStaffNoRoute: PrintPositionsStaffNoRoute,
   PrintPromotionIdRoute: PrintPromotionIdRoute,
+  PrintRelativeMedicalPassRelativeIdRoute:
+    PrintRelativeMedicalPassRelativeIdRoute,
   PrintStaffStaffNoRoute: PrintStaffStaffNoRoute,
   PrintStudyIntentionIdRoute: PrintStudyIntentionIdRoute,
   PrintStudyLeaveIdRoute: PrintStudyLeaveIdRoute,

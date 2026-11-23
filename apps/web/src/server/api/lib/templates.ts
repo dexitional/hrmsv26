@@ -287,3 +287,40 @@ export function circularEmail(c: CircularContent, opts: { portal: boolean }): Om
     text: `${longDate(c.date)}${ref ? ` · ${ref}` : ''}\n\nDear Colleague,\n\n${c.message || c.subject}${c.attachmentName ? `\n\nAttached: ${c.attachmentName}` : ''}\n\n${SIGN_OFF}`,
   }
 }
+
+// ---------------------------------------------------------------- Support requests
+
+/** To the person a support category is assigned to, when a staff member raises a request. */
+export function supportRequestNew(m: {
+  salute: string
+  category: string
+  id: number
+  title: string
+  description: string
+  requester: string
+  requesterUnit: string | null
+  dataField?: string | null
+  currentValue?: string | null
+  correctValue?: string | null
+  link: string
+}): Omit<Message, 'sms'> {
+  const correction = m.dataField
+    ? highlight('To correct', m.dataField, '#fff7ed', '#9a3412') +
+      p(`<strong>Record says:</strong> ${esc(m.currentValue || '—')}<br><strong>Should say:</strong> ${esc(m.correctValue || '—')}`)
+    : ''
+  return {
+    subject: `New ${m.category.toLowerCase()} request #${m.id}: ${m.title}`,
+    html: emailLayout({
+      preheader: `${m.requester} raised a ${m.category.toLowerCase()} request.`,
+      heading: `New ${m.category.toLowerCase()} request`,
+      body:
+        p(`Dear ${esc(m.salute)},`) +
+        p(`<strong>${esc(m.requester)}</strong>${m.requesterUnit ? ` (${esc(m.requesterUnit)})` : ''} has raised a request in the staff portal, and you are assigned to ${esc(m.category)}.`) +
+        highlight(`Request #${m.id}`, m.title) +
+        correction +
+        paragraphs(m.description) +
+        p(`<a href="${esc(m.link)}" style="display:inline-block;background:#172554;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:999px;font-weight:bold">Open the service desk</a>`),
+    }),
+    text: `Dear ${m.salute},\n\n${m.requester}${m.requesterUnit ? ` (${m.requesterUnit})` : ''} has raised a ${m.category} request (#${m.id}): ${m.title}\n\n${m.dataField ? `To correct: ${m.dataField}\nRecord says: ${m.currentValue || '-'}\nShould say: ${m.correctValue || '-'}\n\n` : ''}${m.description}\n\nOpen the service desk: ${m.link}\n\n${SIGN_OFF}`,
+  }
+}

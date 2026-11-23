@@ -106,7 +106,7 @@ async function viaSmsOnlineGh(to: Array<string>, text: string): Promise<Delivery
 }
 
 /** mNotify first; SMSOnlineGH when mNotify is not set up or fails. */
-async function deliverSms(target: string | Array<string>, text: string): Promise<Delivery> {
+async function deliverSms(target: string | Array<string>, text: string, sensitive = false): Promise<Delivery> {
   const to = Array.isArray(target) ? target : [target]
   const errors: Array<string> = []
   if (process.env.MNOTIFY_API_KEY) {
@@ -120,7 +120,7 @@ async function deliverSms(target: string | Array<string>, text: string): Promise
     errors.push(`SMSOnlineGH: ${r.error}`)
   }
   if (errors.length) return { ok: false, status: 'failed', error: errors.join('; ') }
-  if (simulate()) {
+  if (simulate() && !sensitive) {
     console.log(`[sms:simulated] ${senderId()} → ${to.length === 1 ? to[0] : `${to.length} numbers`}: ${text.slice(0, 90)}`)
     return { ok: true, status: 'simulated', provider: 'simulated' }
   }
@@ -246,6 +246,8 @@ export interface Notification {
   attachments?: Array<MailAttachment>
   /** What the log keeps instead of the message, for secrets such as sign-in codes. */
   logText?: string
+  /** Never simulate or log credential-recovery SMS payloads or provider error bodies. */
+  sensitive?: boolean
 }
 
 export interface NotifyResult {
@@ -270,13 +272,13 @@ export async function notify(n: Notification): Promise<Array<NotifyResult>> {
       continue
     }
     const dedupe = `${n.key}:${c.channel}`.slice(0, 190)
-    if (!(await claim({ kind: n.kind, channel: c.channel, to: c.to, name: n.name, staffNo: n.staffNo, nssId: n.nssId, entityId: n.entityId, subject: n.subject, message: n.logText ?? c.message, dedupe }))) {
+    if (!(await claim({ kind: n.kind, channel: c.channel, to: c.to, name: n.name, staffNo: n.staffNo, nssId: n.nssId, entityId: n.entityId, subject: n.subject, message: n.sensitive ? '[sensitive recovery message]' : n.logText ?? c.message, dedupe }))) {
       out.push({ channel: c.channel, status: 'duplicate' })
       continue
     }
     const result =
-      c.channel === 'sms' ? await deliverSms(c.to, c.message) : await deliverEmail(c.to, n.subject!, n.html ?? `<p>${c.message}</p>`, n.text ?? c.message, n.attachments)
-    await record([dedupe], result)
+      c.channel === 'sms' ? await deliverSms(c.to, c.message, n.sensitive) : await deliverEmail(c.to, n.subject!, n.html ?? `<p>${c.message}</p>`, n.text ?? c.message, n.attachments)
+    await record([dedupe], n.sensitive ? { ...result, ref: null, error: result.error ? 'Recovery message delivery failed.' : null } : result)
     out.push({ channel: c.channel, status: result.status })
   }
   return out

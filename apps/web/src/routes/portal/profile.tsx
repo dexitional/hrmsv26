@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { z } from 'zod'
-import { BadgeCheck, CreditCard, GraduationCap, HeartPulse, IdCard, Pencil, Users } from 'lucide-react'
+import { BadgeCheck, CreditCard, GraduationCap, HeartPulse, IdCard, Pencil, Printer, Users } from 'lucide-react'
 import { api } from '#/lib/api-client'
 import { date, genderLabel } from '#/lib/format'
 import { ELEVATION_LABELS, GROUP_LABELS, MARITAL_LABELS, QUALIFICATION_LABELS, statusLabel } from '#/lib/labels'
@@ -21,6 +21,9 @@ import { FormDialog } from '#/components/admin/form-dialog'
 import { useSave } from '#/components/admin/mutations'
 import { Avatar, DetailList, EmptyState, PageHeader, StatusBadge } from '#/components/admin/page'
 import { ProfileSkeleton } from '#/components/admin/skeletons'
+import { ContactCorrectionDialog } from '#/components/portal/contact-correction-dialog'
+import { relativeAliveStatus } from '#/lib/relative-medical-pass'
+import { MedicalPassButton } from '#/components/portal/medical-pass-button'
 
 export const Route = createFileRoute('/portal/profile')({ component: MyProfile })
 
@@ -29,12 +32,14 @@ const blank = (v: unknown) => v === null || v === undefined || v === '' || Strin
 
 function MyProfile() {
   const [editing, setEditing] = useState(false)
+  const [correcting, setCorrecting] = useState(false)
   const { data: p, isLoading } = useQuery({ queryKey: ['portal', 'profile'], queryFn: () => api.get<R>('/portal/profile') })
   if (isLoading) return <ProfileSkeleton />
   if (!p) return <EmptyState title="Profile not found" />
   return (
     <>
       <ContactDialog open={editing} onClose={() => setEditing(false)} p={p} />
+      {correcting && <ContactCorrectionDialog phone={p.phone} email={p.email} onClose={() => setCorrecting(false)} />}
       <PageHeader
         eyebrow={`Staff ${p.staffNo}`}
         title={
@@ -109,6 +114,13 @@ function MyProfile() {
                     ['Permanent address', p.paddress],
                   ]}
                 />
+                <div className="mt-4 rounded-xl bg-primary-soft p-3 text-sm text-primary">
+                  <p>Phone number and personal email are managed by HR. Changes require a verified data correction request.</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button size="sm" variant="outline" onClick={() => setCorrecting(true)}>Request a correction</Button>
+                    <Link to="/portal/support/$category" params={{ category: 'it' }} className="text-xs font-semibold underline underline-offset-4">Track my requests</Link>
+                  </div>
+                </div>
               </CardBody>
             </Card>
             <Card>
@@ -133,11 +145,16 @@ function MyProfile() {
             rows={p.relatives}
             empty={<EmptyState icon={Users} title="No relatives on record" description="Ask the Directorate of Human Resource to add your spouse, children or next of kin." />}
             columns={[
+              { header: 'Relative code', cell: (r: R) => <span className="font-mono text-sm font-semibold text-primary">{r.code || '—'}</span> },
               { header: 'Relation', cell: (r: R) => statusLabel(r.relation ?? '') },
               { header: 'Name', cell: (r: R) => <span className="font-semibold text-slate-800">{properName([r.fname, r.mname, r.lname].filter(Boolean).join(' '))}</span> },
               { header: 'Date of birth', cell: (r: R) => date(r.dob) },
               { header: 'Gender', cell: (r: R) => genderLabel(r.gender) },
+              { header: 'Alive status', cell: (r: R) => <Badge tone={relativeAliveStatus(r.alive) === 'Alive' ? 'success' : 'neutral'}>{relativeAliveStatus(r.alive)}</Badge> },
               { header: 'Next of kin', cell: (r: R) => (r.kin === '1' ? <Badge tone="brand">Next of kin</Badge> : '') },
+              { header: '', align: 'right', cell: (r: R) => relativeAliveStatus(r.alive) === 'Alive' && r.code?.trim() ? (
+                <MedicalPassButton relativeId={r.id} />
+              ) : <Button size="sm" variant="outline" disabled title={relativeAliveStatus(r.alive) !== 'Alive' ? 'The relative must be recorded as alive.' : 'Ask HR to assign a relative code.'}><Printer /> Medical pass</Button> },
             ]}
           />
         </TabsContent>
@@ -210,8 +227,6 @@ function ContactDialog({ open, onClose, p }: { open: boolean; onClose: () => voi
   const { register, handleSubmit, formState: { errors } } = useForm<In>({
     resolver: zodResolver(contactUpdateSchema),
     values: {
-      phone: v(p.phone),
-      email: v(p.email).toLowerCase(),
       address: v(p.address),
       paddress: v(p.paddress),
       emergencyName: v(p.emergencyName),
@@ -230,7 +245,7 @@ function ContactDialog({ open, onClose, p }: { open: boolean; onClose: () => voi
       open={open}
       onOpenChange={(o) => !o && (onClose(), setError(null))}
       title="Update my details"
-      description="Changes go straight onto your staff record. For anything else (name, date of birth, appointment) contact the Directorate of Human Resource."
+      description="Update your address, emergency contact and identity details. Phone number and personal email changes require a verified data correction request from your profile."
       submitLabel="Save my details"
       busy={save.isPending}
       error={error}
@@ -246,11 +261,11 @@ function ContactDialog({ open, onClose, p }: { open: boolean; onClose: () => voi
       <Field label="NHIS expiry date" error={err('nhisExpireDate')}>
         <Input type="date" {...register('nhisExpireDate')} />
       </Field>
-      <Field label="Phone" error={err('phone')}>
-        <Input type="tel" {...register('phone')} />
+      <Field label="Phone" hint="Managed by HR after verification">
+        <Input type="tel" value={v(p.phone)} readOnly />
       </Field>
-      <Field label="Personal email" error={err('email')} className="sm:col-span-2">
-        <Input type="email" {...register('email')} />
+      <Field label="Personal email" hint="Managed by HR after verification" className="sm:col-span-2">
+        <Input type="email" value={v(p.email).toLowerCase()} readOnly />
       </Field>
       <Field label="Residential address" hint="House number, area and landmark" className="sm:col-span-2">
         <Textarea rows={2} {...register('address')} />

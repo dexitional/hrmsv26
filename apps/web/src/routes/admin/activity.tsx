@@ -40,6 +40,8 @@ const ENTITIES: Record<string, string> = {
   promotion: 'Promotion application',
   assessor: 'Assessor',
   notification: 'Notifications',
+  email_recovery: 'Password recovery alerts',
+  institutional_email_password: 'Institutional email password',
   user: 'Account',
 }
 const TONES: Record<string, 'success' | 'info' | 'danger' | 'warning'> = {
@@ -47,6 +49,7 @@ const TONES: Record<string, 'success' | 'info' | 'danger' | 'warning'> = {
   update: 'info',
   delete: 'danger',
   merge: 'warning',
+  warning: 'warning',
 }
 
 function ActivityPage() {

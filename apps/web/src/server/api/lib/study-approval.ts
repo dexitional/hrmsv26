@@ -16,6 +16,7 @@
 import type { PortalUser } from '#/server/portal-session-core'
 import { exec, one, withTransaction } from './db'
 import { AppError } from './errors'
+import { inbox } from './inbox'
 import { PLACEMENT, nameSql } from './hr'
 import { levelUnits, unitMap } from './promotion'
 import type { UnitNode } from './promotion'
@@ -101,17 +102,6 @@ export async function decideStudy(me: PortalUser, id: number, decision: 'approve
   return { ...f, level, next, label, levelName: levelName(level, f.unitType), nextName: levelName(next, f.unitType) }
 }
 
-const latin1 = (t: string) => t.replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '')
-
-function inbox(staffNo: number, action: string, title: string, message: string, priority = '1') {
-  void exec("INSERT INTO notification (type, staff_no, action, title, message, read_flag, priority, datetime) VALUES ('STUDY', ?, ?, ?, ?, '0', ?, NOW())", [
-    staffNo,
-    action,
-    latin1(title),
-    latin1(message),
-    priority,
-  ]).catch(() => undefined)
-}
 
 /** Tells the head (and deputy) now holding the application, in their portal inbox. */
 export async function notifyStudyLevel(id: number) {
@@ -121,7 +111,16 @@ export async function notifyStudyLevel(id: number) {
   const eff = effectiveLevel(units, f.unitId, f.staffNo, f.appstatus)
   if (eff.level > 3) return
   for (const head of new Set(headsOf(units.get(eff.unitId ?? -1), f.staffNo)))
-    inbox(head, 'Study leave - Approval', 'An intention to study is waiting for you', `The intention to study of ${f.fullName} (#${id}) is waiting for your decision in the staff portal (Study leave manager).`, '2')
+    inbox({
+      staffNo: head,
+      category: 'STUDY',
+      priority: 'URGENT',
+      title: 'An intention to study is waiting for you',
+      message: `The intention to study of ${f.fullName} (#${id}) is waiting for your decision in the staff portal (Study leave manager).`,
+      link: `/portal/manage/study/${id}`,
+      linkLabel: 'Review the application',
+    })
 }
 
-export const notifyStudyApplicant = (staffNo: number, title: string, message: string) => inbox(staffNo, 'Study leave - Update', title, message)
+export const notifyStudyApplicant = (staffNo: number, title: string, message: string) =>
+  inbox({ staffNo, category: 'STUDY', priority: 'IMPORTANT', title, message, link: '/portal/study', linkLabel: 'See my study leave' })

@@ -15,10 +15,10 @@ export function clientIp(c: Context) {
   )
 }
 
-export function rateLimit(name: string, max: number, windowSeconds: number) {
+export function rateLimit(name: string, max: number, windowSeconds: number, identity?: (c: Context) => string) {
   return async (c: Context, next: Next) => {
     const now = Date.now()
-    const key = `${name}:${clientIp(c)}`
+    const key = `${name}:${identity ? identity(c) : clientIp(c)}`
     const entry = hits.get(key)
     if (!entry || entry.resetAt <= now) {
       hits.set(key, { count: 1, resetAt: now + windowSeconds * 1000 })

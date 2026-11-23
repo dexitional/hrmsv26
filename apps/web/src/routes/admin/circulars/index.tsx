@@ -107,7 +107,7 @@ function CircularsPage() {
               <RowActions
                 actions={[
                   { label: 'Open', icon: Eye, onSelect: () => navigate({ to: '/admin/circulars/$id', params: { id: String(r.id) } }) },
-                  { label: 'Edit draft', icon: Pencil, hidden: !canEdit || r.stage !== 'DRAFT', onSelect: () => navigate({ to: '/admin/circulars/$id/edit', params: { id: String(r.id) } }) },
+                  { label: 'Edit', icon: Pencil, hidden: !canEdit || r.sending, onSelect: () => navigate({ to: '/admin/circulars/$id/edit', params: { id: String(r.id) } }) },
                   'separator',
                   {
                     label: 'Delete',

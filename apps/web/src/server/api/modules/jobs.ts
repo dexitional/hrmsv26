@@ -9,14 +9,23 @@ import { AppError, notFound } from '../lib/errors'
 import { activeStaffSql, flag, idList } from '../lib/hr'
 import { validate } from '../lib/validate'
 
+/** The next rank must be another, active designation. */
+async function checkNext(id: number | null, nextJobId: number | null | undefined) {
+  if (!nextJobId) return
+  if (nextJobId === id) throw new AppError('A designation cannot be its own next rank.', 422)
+  const next = await one<{ active: string; mergedInto: number | null }>('SELECT active, merged_into FROM job WHERE id = ?', [nextJobId])
+  if (!next || next.active !== '1' || next.mergedInto) throw new AppError('Choose an active designation as the next rank.', 422)
+}
+
 export const jobsRoute = new Hono()
   .get('/', requirePermission('jobs', 'view'), async (c) =>
     c.json(
       await rows(
-        `SELECT j.id, j.title, j.type, j.rank_years, j.upgradable, j.staff_group, j.active, j.merged_into,
+        `SELECT j.id, j.title, j.type, j.rank_years, j.next_job_id, nx.title AS next_job_title, j.upgradable, j.staff_group, j.active, j.merged_into,
                 m.title AS merged_into_title, COALESCE(n.cnt, 0) AS staff_count
            FROM job j
            LEFT JOIN job m ON m.id = j.merged_into
+           LEFT JOIN job nx ON nx.id = j.next_job_id
            LEFT JOIN (SELECT COALESCE(cp.job_id, s.job_id) AS jid, COUNT(*) AS cnt
                         FROM staff s LEFT JOIN promotion cp ON cp.id = s.promo_id
                        WHERE ${activeStaffSql()} GROUP BY jid) n ON n.jid = j.id
@@ -27,6 +36,7 @@ export const jobsRoute = new Hono()
   )
   .post('/', requirePermission('jobs', 'edit'), validate('json', jobSchema), async (c) => {
     const data = c.req.valid('json')
+    await checkNext(null, data.nextJobId)
     const id = await insert('job', { ...data, upgradable: flag(data.upgradable), active: flag(data.active) })
     audit(c.get('user'), 'create', 'job', id, `Added designation ${data.title}`)
     return c.json({ id }, 201)
@@ -35,6 +45,7 @@ export const jobsRoute = new Hono()
     const id = parseId(c.req.param('id'))
     const data = c.req.valid('json')
     if (!(await one('SELECT id FROM job WHERE id = ?', [id]))) throw notFound('Designation')
+    await checkNext(id, data.nextJobId)
     await update('job', id, { ...data, upgradable: flag(data.upgradable), active: flag(data.active) })
     audit(c.get('user'), 'update', 'job', id, `Updated designation ${data.title}`)
     return c.json({ id })
@@ -75,6 +86,8 @@ export const jobsRoute = new Hono()
       await exec('UPDATE leave_weight SET jobs = ? WHERE id = ?', [next.join(','), w.id])
     }
     await exec("UPDATE job SET active = '0', merged_into = ?, merged_at = NOW() WHERE id = ?", [masterId, id])
+    // Designations whose next rank was this one now lead to the master.
+    await exec('UPDATE job SET next_job_id = ? WHERE next_job_id = ?', [masterId, id])
     audit(c.get('user'), 'merge', 'job', id, `Merged designation ${job.title} into ${master.title} (${appointments} records)`)
     return c.json({ ok: true, moved: { appointments, staff } })
   })

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link, Outlet, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Banknote, Bell, BookOpenCheck, CalendarDays, ChevronsUpDown, ClipboardCheck, FileStack, Gavel, GraduationCap, HeartHandshake, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Receipt, ShoppingCart, Target, TrendingUp, UserRound, Users, Wifi, Wrench } from 'lucide-react'
+import { Car, Inbox, ArrowLeftRight, Banknote, Bell, BookOpenCheck, CalendarDays, ChevronsUpDown, ClipboardCheck, FileStack, Gavel, GraduationCap, HeartHandshake, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Receipt, ShoppingCart, Target, TrendingUp, UserRound, Users, Wifi, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@hrms/ui'
 import { getPortalSession } from '#/server/portal-session'
@@ -78,6 +78,7 @@ function PortalLayout() {
       heading: 'Staff services',
       items: [
         { to: '/portal', label: 'Overview', icon: LayoutDashboard, exact: true },
+        { to: '/portal/inbox', label: 'Inbox', icon: Inbox, badge: unread },
         { to: '/portal/profile', label: 'My profile', icon: UserRound },
         { to: '/portal/circulars', label: 'Circulars', icon: Megaphone, badge: newCirculars },
         { to: '/portal/leave', label: 'Leave', icon: CalendarDays },
@@ -86,6 +87,7 @@ function PortalLayout() {
         { to: '/portal/study', label: 'Study leave', icon: BookOpenCheck },
         { to: '/portal/disciplinary', label: 'Disciplinary', icon: Gavel },
         { to: '/portal/payslips', label: 'Payslips', icon: Banknote },
+        { to: '/portal/vehicles', label: 'Vehicles', icon: Car },
         { to: '/portal/tax', label: 'GRA ETD', icon: Receipt },
       ],
     },
@@ -220,18 +222,20 @@ function NotificationsBell({ unread }: { unread: number }) {
         <ul className="max-h-96 overflow-y-auto p-1.5">
           {list.data?.data.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing yet.</li>}
           {list.data?.data.map((n) => (
-            <li key={n.id} className={cn('rounded-lg px-3 py-2', !n.isRead && 'bg-primary-soft/60')}>
-              <p className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-semibold text-slate-800">{n.title || n.action}</span>
-                <span className="shrink-0 text-muted-foreground">{relative(n.datetime)}</span>
-              </p>
-              <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{n.message}</p>
+            <li key={n.id}>
+              <Link to="/portal/inbox" search={{ id: n.id }} onClick={() => setOpen(false)} className={cn('block rounded-lg px-3 py-2 hover:bg-slate-50', !n.isRead && 'bg-primary-soft/60')}>
+                <p className="flex items-center justify-between gap-2 text-xs">
+                  <span className="truncate font-semibold text-slate-800">{n.title || n.action}</span>
+                  <span className="shrink-0 text-muted-foreground">{relative(n.datetime)}</span>
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{n.message}</p>
+              </Link>
             </li>
           ))}
         </ul>
         <div className="border-t p-2 text-center">
-          <Link to="/portal/notifications" onClick={() => setOpen(false)} className="text-xs font-semibold text-primary hover:underline">
-            See all notifications
+          <Link to="/portal/inbox" onClick={() => setOpen(false)} className="text-xs font-semibold text-primary hover:underline">
+            Open the inbox
           </Link>
         </div>
       </PopoverContent>

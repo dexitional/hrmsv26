@@ -5,7 +5,6 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AlertTriangle, CircleStop, Crown, History, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
-import { POSTS } from '@hrms/db/types'
 import { api } from '#/lib/api-client'
 import type { Page } from '#/lib/api-client'
 import { addYears, date } from '#/lib/format'
@@ -134,7 +133,7 @@ function PositionsPage() {
             cell: (r) => (
               <span className="block max-w-56">
                 <span className="block font-semibold text-slate-800">{r.title ?? '—'}</span>
-                <span className="text-xs text-muted-foreground">{[r.post && POST_LABELS[r.post], r.access === 'SUBHEAD' ? 'Sub-head access' : r.access ? 'Head access' : null].filter(Boolean).join(' · ')}</span>
+                <span className="text-xs text-muted-foreground">{[r.post && (r.postLabel ?? POST_LABELS[r.post] ?? r.post), r.access === 'SUBHEAD' ? 'Sub-head access' : r.access ? 'Head access' : null].filter(Boolean).join(' · ')}</span>
               </span>
             ),
           },
@@ -163,9 +162,60 @@ function PositionsPage() {
   )
 }
 
+type Post = { code: string; label: string; used: number }
+
+/** The ranks of post (Head, Dean, Director…), which admins can add to. */
+const usePosts = () => useQuery({ queryKey: ['positions', 'posts'], queryFn: () => api.get<Array<Post>>('/positions/posts'), staleTime: 60_000 })
+
+function AddPostDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (o: boolean) => void; onAdded: (p: { code: string; label: string }) => void }) {
+  const [label, setLabel] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const posts = usePosts()
+  useEffect(() => {
+    if (open) (setLabel(''), setError(null))
+  }, [open])
+  const save = useSave((v: { label: string }) => api.post<{ code: string; label: string }>('/positions/posts', v), {
+    invalidate: ['positions'],
+    success: (r) => `"${r.label}" added to the ranks of post`,
+    onDone: (r) => (onAdded(r), onOpenChange(false)),
+    onError: setError,
+  })
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Add a rank of post"
+      description="It joins the list for every position from now on."
+      submitLabel="Add"
+      busy={save.isPending}
+      error={error}
+      onSubmit={(e) => (e.preventDefault(), label.trim() ? save.mutate({ label }) : setError('Name the rank of post.'))}
+    >
+      <Field label="Rank of post" required className="sm:col-span-2" hint="e.g. Deputy Registrar, Senior Assistant Registrar, Hall Master">
+        <Input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus />
+      </Field>
+      {(posts.data?.length ?? 0) > 0 && (
+        <div className="sm:col-span-2">
+          <p className="eyebrow mb-1.5">On the list</p>
+          <div className="flex flex-wrap gap-1.5">
+            {posts.data!.map((p) => (
+              <Badge key={p.code} dot={false}>
+                {p.label}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+    </FormDialog>
+  )
+}
+
 function PositionDialog({ open, onOpenChange, position }: { open: boolean; onOpenChange: (o: boolean) => void; position: Row | null }) {
   const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const units = useUnits()
+  const posts = usePosts()
+  const postLabel = (code: string) => posts.data?.find((p) => p.code === code)?.label ?? POST_LABELS[code] ?? code
   const { register, control, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<In>({ resolver: zodResolver(positionSchema) })
   useEffect(() => {
     if (!open) return
@@ -198,18 +248,38 @@ function PositionDialog({ open, onOpenChange, position }: { open: boolean; onOpe
       <Field label="Title of position" required error={errors.title?.message} hint="e.g. Head, Department of Mathematics">
         <Input {...register('title')} />
       </Field>
-      <Field label="Rank of post">
+      <AddPostDialog
+        open={adding}
+        onOpenChange={setAdding}
+        onAdded={(p) => {
+          setValue('post', p.code)
+          if (!watch('title')) setValue('title', p.label)
+        }}
+      />
+      <Field
+        label="Rank of post"
+        hint={
+          <button type="button" className="font-semibold text-primary hover:underline" onClick={() => setAdding(true)}>
+            + Add a rank of post
+          </button>
+        }
+      >
         <NativeSelect
           {...register('post', {
             onChange: (e) => {
-              if (!watch('title') && e.target.value) setValue('title', POST_LABELS[e.target.value] ?? '')
+              if (e.target.value === '__new') return (setValue('post', (position?.post as string) ?? ''), setAdding(true))
+              if (!watch('title') && e.target.value) setValue('title', postLabel(e.target.value))
             },
           })}
         >
           <option value="">—</option>
-          {POSTS.map((p) => (
-            <option key={p} value={p}>{POST_LABELS[p]}</option>
+          {(posts.data ?? []).map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.label}
+            </option>
           ))}
+          {position?.post && !posts.data?.some((p) => p.code === position.post) && <option value={position.post}>{postLabel(position.post)}</option>}
+          <option value="__new">+ Add a new rank of post…</option>
         </NativeSelect>
       </Field>
       <Field label="HRMS access" hint="Head/sub-head access also sets the unit's head or sub-head">

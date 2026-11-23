@@ -29,6 +29,7 @@ export type Module =
   | 'circulars'
   | 'servicedesk'
   | 'payslips'
+  | 'vehicles'
   | 'notifications'
   | 'users'
   | 'audit'
@@ -63,6 +64,8 @@ const MATRIX: Record<Module, Partial<Record<UserRole, Access>>> = {
   // Pay and bank details: HR officers view and import payslips and reset
   // staff PINs; IT support and viewers have no access.
   payslips: { administrator: 'manage', hr_officer: 'edit' },
+  // Staff vehicles, inspections and campus passes.
+  vehicles: HR,
   users: { administrator: 'manage', it_support: 'manage' },
   audit: { administrator: 'view', it_support: 'view', hr_officer: 'view' },
 }

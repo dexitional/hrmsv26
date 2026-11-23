@@ -22,6 +22,7 @@ import { AppError } from './errors'
 import { cleanHtml } from './rich-text'
 import { readStored } from './storage'
 import { nameSql } from './hr'
+import { inbox } from './inbox'
 
 export const RETURN_REASONS: Record<number, { label: string; resubmit: string }> = {
   8: { label: 'Re-submit Curriculum Vitae (CV)', resubmit: 'Updated CV Uploaded' },
@@ -376,20 +377,21 @@ export async function notifyLevelHeads(id: number, level: number) {
   const heads = [u?.unitHead, u?.unitSubhead].filter((n): n is number => Boolean(n))
   const what = Number(p.type) === 1 ? 'contract renewal' : 'promotion'
   for (const head of new Set(heads)) {
-    void exec(
-      "INSERT INTO notification (type, staff_no, action, title, message, read_flag, priority, datetime) VALUES ('PROMOTION', ?, 'Promotion - Approval', ?, ?, '0', '2', NOW())",
-      [head, `A ${what} application is waiting for you`, `The ${what} application of ${p.fullName} (#${id}) is waiting for your recommendation in the staff portal (Promotion manager).`],
-    ).catch(() => undefined)
+    inbox({
+      staffNo: head,
+      category: 'PROMOTION',
+      priority: 'URGENT',
+      title: `A ${what} application is waiting for you`,
+      message: `The ${what} application of ${p.fullName} (#${id}) is waiting for your recommendation in the staff portal (Promotion manager).`,
+      link: `/portal/manage/promotions/${id}`,
+      linkLabel: 'Review the application',
+    })
   }
 }
 
 /** A portal notice to the applicant. */
 export function notifyApplicant(staffNo: number, title: string, message: string) {
-  void exec("INSERT INTO notification (type, staff_no, action, title, message, read_flag, priority, datetime) VALUES ('PROMOTION', ?, 'Promotion - Update', ?, ?, '0', '1', NOW())", [
-    staffNo,
-    title,
-    message,
-  ]).catch(() => undefined)
+  inbox({ staffNo, category: 'PROMOTION', priority: 'IMPORTANT', title, message, link: '/portal/promotion', linkLabel: 'See my application' })
 }
 
 /**

@@ -2,12 +2,13 @@
 // validate()), so a rule is written once and enforced on both sides. Field
 // names are camelCase versions of the legacy HR columns (staffNo → staff_no).
 import { z } from 'zod'
+import { SERVICE_CATEGORY_CODES } from './support'
+import { PASS_CATEGORIES, VEHICLE_STATUSES, VEHICLE_TYPES } from './vehicles'
 import {
   ELEVATION_TYPES,
   HOLIDAY_CATEGORIES,
   LEGACY_STAFF_STATUSES,
   MARITAL_STATUSES,
-  POSTS,
   SCALE_LEVELS,
   STAFF_GROUPS,
   STAFF_STATUSES,
@@ -107,6 +108,8 @@ export const jobSchema = z.object({
   title: req(255),
   type: optEnum(['ACADEMIC', 'NON-ACADEMIC'] as const),
   rankYears: optInt(0, 50),
+  /** The rank a holder moves to after rankYears (optional). */
+  nextJobId: optId,
   staffGroup: optEnum(STAFF_GROUPS),
   upgradable: z.boolean().default(false),
   active: z.boolean().default(true),
@@ -120,7 +123,8 @@ export const positionSchema = z
   .object({
     staffNo,
     title: req(255),
-    post: optEnum(POSTS),
+    /** A code from hrms_position_posts (checked on the server; admins can add more). */
+    post: z.preprocess(emptyToNull, z.string().max(40).nullable()).optional(),
     unitId: id('Choose the unit of jurisdiction'),
     unitDomain: opt(300),
     access: optEnum(['HEAD', 'SUBHEAD'] as const),
@@ -130,6 +134,11 @@ export const positionSchema = z
     remark: opt(2000),
   })
   .superRefine(datesInOrder('startDate', 'endDate'))
+
+/** A new "rank of post" for positions. */
+export const positionPostSchema = z.object({
+  label: req(120, 'Name the rank of post, e.g. Deputy Registrar'),
+})
 
 export const dobChangeSchema = z.object({
   dob: date.refine((v) => v < new Date().toISOString().slice(0, 10), 'Must be in the past'),
@@ -545,6 +554,19 @@ export const leaveApplicationSchema = z
 /** Longest SMS note: with the "DHR CIRCULAR (Ref…)" frame it stays within 3 SMS. */
 export const CIRCULAR_SMS_MAX = 300
 
+/** Content-only corrections after publication; recipients and delivery settings stay fixed. */
+export const circularContentSchema = z.strictObject({
+  letterNo: opt(100),
+  subject: req(300, 'Enter the subject'),
+  message: opt(10_000),
+  smsNote: opt(CIRCULAR_SMS_MAX),
+  attachment: opt(500),
+  attachmentName: opt(255),
+}).superRefine((v, ctx) => {
+  if (!v.message && !v.attachment)
+    ctx.addIssue({ code: 'custom', path: ['message'], message: 'Write the message or attach the circular' })
+})
+
 /**
  * Who a circular goes to. Nothing chosen = all active staff. Staff categories,
  * units and designations narrow the audience together ("SM in the Faculty of
@@ -601,9 +623,7 @@ export const portalLeaveSchema = z
   })
 
 /** What staff may correct on their own record; HR keeps everything else. */
-export const contactUpdateSchema = z.object({
-  phone: opt(20),
-  email: optEmail(150),
+export const contactUpdateSchema = z.strictObject({
   address: opt(500),
   paddress: opt(500),
   emergencyName: opt(150),
@@ -618,20 +638,49 @@ export const contactUpdateSchema = z.object({
   nhisExpireDate: optDate,
 })
 
-export const SERVICE_CATEGORIES = ['IT', 'EDUROAM', 'COUNSELLING', 'HR'] as const
+export const SERVICE_CATEGORIES = SERVICE_CATEGORY_CODES
 export const SERVICE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const
 
-export const serviceRequestSchema = z.object({
+export const serviceRequestSchema = z
+  .object({
+    category: z.enum(SERVICE_CATEGORIES),
+    title: req(200, 'Say briefly what you need'),
+    description: req(5000, 'Describe the request'),
+    attachment: opt(500),
+    attachmentName: opt(255),
+    /** Data correction: what to correct, what the record says now and what it should say. */
+    dataField: opt(120),
+    currentValue: opt(600),
+    correctValue: opt(600),
+  })
+  .superRefine((d, ctx) => {
+    if (d.category !== 'DATA_CORRECTION') return
+    if (!d.dataField) ctx.addIssue({ code: 'custom', path: ['dataField'], message: 'Choose what needs correcting' })
+    if (!d.correctValue) ctx.addIssue({ code: 'custom', path: ['correctValue'], message: 'Give the correct information' })
+    if (!d.attachment) ctx.addIssue({ code: 'custom', path: ['attachment'], message: 'Upload proof (e.g. birth certificate, Ghana Card, appointment letter)' })
+  })
+
+/** Who a support category goes to (inbox and email on each new request). */
+export const supportAssigneeSchema = z.object({
   category: z.enum(SERVICE_CATEGORIES),
-  title: req(200, 'Say briefly what you need'),
-  description: req(5000, 'Describe the request'),
-  attachment: opt(500),
-  attachmentName: opt(255),
+  staffNo,
+  notifyEmail: z.boolean().default(true),
 })
 
 export const serviceResponseSchema = z.object({
-  status: z.enum(['IN_PROGRESS', 'RESOLVED']),
+  status: z.enum(['IN_PROGRESS', 'RESOLVED', 'CLOSED']),
   response: req(5000, 'Write a response for the staff member'),
+})
+
+/**
+ * A special leave approver (legacy leave_approver): everyone the rule covers
+ * (named staff, holders of designations, or members of units) has their leave
+ * approved by this approver instead of their head.
+ */
+export const specialApproverSchema = z.object({
+  approver: staffNo,
+  field: z.enum(['staff_no', 'job_id', 'unit_id']),
+  values: z.array(z.coerce.number().int().positive()).min(1, 'Choose at least one').max(500),
 })
 
 export const leaveDecisionSchema = z
@@ -901,4 +950,81 @@ export const xpayPasswordSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.password !== v.confirm) ctx.addIssue({ code: 'custom', path: ['confirm'], message: 'The two passwords do not match' })
+  })
+
+// ---------------------------------------------------------------- Vehicles
+
+const plate = z
+  .string({ error: 'Enter the number plate' })
+  .trim()
+  .min(2, 'Enter the number plate')
+  .max(30)
+  .transform((v) => v.toUpperCase().replace(/\s+/g, ' '))
+
+/** A vehicle registration (staff in the portal fill all but status and owner staff number). */
+export const vehicleSchema = z.object({
+  vehicleType: z.enum(VEHICLE_TYPES, { error: 'Choose the type of vehicle' }),
+  make: req(80, 'Enter the make, e.g. Toyota'),
+  model: opt(80),
+  plateNo: plate,
+  engineCapacity: opt(30),
+  chassisNo: opt(60),
+  color: opt(40),
+  registrationDate: optDate,
+  description: opt(2000),
+  ownerName: req(160, 'Enter the name on the vehicle documents'),
+  applicationDate: optDate,
+  status: z.enum(VEHICLE_STATUSES).default('INACTIVE'),
+  ownerStaffNo: optStaffNo,
+})
+
+/** HR schedules one vehicle's inspection. */
+export const inspectionScheduleSchema = z.object({
+  vehicleId: id('Choose the vehicle'),
+  scheduledDate: optDate,
+  docsDue: optDate,
+})
+
+/** A mass inspection exercise: every active vehicle gets an inspection staged. */
+export const inspectionExerciseSchema = z.object({
+  title: req(160, 'Name the exercise, e.g. 2027 vehicle inspection'),
+  docsDue: optDate,
+  inspectionDate: optDate,
+  notes: opt(2000),
+})
+
+/** Staff upload their proof documents. */
+export const inspectionDocsSchema = z.object({
+  roadworthyDoc: req(600, 'Upload the road-worthiness certificate (PDF)'),
+  insuranceDoc: req(600, 'Upload the insurance certificate (PDF)'),
+})
+
+/** The inspector's record. */
+export const inspectionResultSchema = z.object({
+  docsStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']),
+  verdict: z.enum(['PENDING', 'PASSED', 'FAILED']),
+  passNo: opt(40),
+  inspectedBy: req(160, 'Who inspected the vehicle?'),
+  remarks: opt(2000),
+})
+
+/** A campus vehicle pass. */
+export const vehiclePassSchema = z
+  .object({
+    category: z.enum(PASS_CATEGORIES),
+    vehicleId: optId,
+    staffNo: optStaffNo,
+    buyerName: opt(160),
+    buyerPhone: opt(30),
+    buyerOrg: opt(160),
+    plateNo: opt(30),
+    amount: z.preprocess((v) => (v === '' || v == null ? null : Number(v)), z.number().min(0).max(1_000_000).nullable()),
+    issuedAt: date,
+    validUntil: optDate,
+    remarks: opt(2000),
+  })
+  .superRefine((d, ctx) => {
+    if (d.category === 'PERSONAL' && !d.staffNo) ctx.addIssue({ code: 'custom', path: ['staffNo'], message: 'A personal pass belongs to a member of staff' })
+    if (d.category === 'COMMERCIAL' && !d.buyerName) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Enter the buyer’s name' })
+    if (!d.vehicleId && !d.plateNo) ctx.addIssue({ code: 'custom', path: ['plateNo'], message: 'Choose a registered vehicle or enter the number plate' })
   })

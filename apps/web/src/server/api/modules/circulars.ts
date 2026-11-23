@@ -7,6 +7,7 @@
 //   GET    /api/circulars/:id/recipients?q=&filter=&page=
 //   POST   /api/circulars                   save a draft
 //   PUT    /api/circulars/:id               edit a draft
+//   PATCH  /api/circulars/:id/content       correct published/archived content and portal copies
 //   DELETE /api/circulars/:id               drafts and archived circulars only
 //   POST   /api/circulars/:id/test          send this circular to one phone/email
 //   POST   /api/circulars/:id/publish       resolve the audience and send
@@ -20,7 +21,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { circularAudienceSchema, circularSchema } from '#/lib/schemas'
+import { circularAudienceSchema, circularSchema, circularContentSchema } from '#/lib/schemas'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
 import { exec, like, one, paging, parseId, rows, scalar } from '../lib/db'
@@ -32,6 +33,7 @@ import { readStored } from '../lib/storage'
 import { circularEmail, circularSms } from '../lib/templates'
 import type { CircularContent } from '../lib/templates'
 import { validate } from '../lib/validate'
+import { editCircularContent } from '../lib/circular-edit'
 
 type Audience = z.output<typeof circularAudienceSchema>
 type CircularInput = z.output<typeof circularSchema>
@@ -443,6 +445,12 @@ export const circularsRoute = new Hono()
     )
     audit(user, 'create', 'circular', result.insertId, `Drafted circular "${data.subject}"`)
     return c.json({ id: result.insertId }, 201)
+  })
+  .patch('/:id/content', requirePermission('circulars', 'edit'), validate('json', circularContentSchema), async (c) => {
+    const id = parseId(c.req.param('id'))
+    const result = await editCircularContent(id, c.req.valid('json'), c.get('user').id,
+      (data) => publicLink(data, new URL(c.req.url).origin), () => Boolean(progress.get(id)?.running))
+    return c.json(result)
   })
   .put('/:id', requirePermission('circulars', 'edit'), validate('json', circularSchema), async (c) => {
     const id = parseId(c.req.param('id'))

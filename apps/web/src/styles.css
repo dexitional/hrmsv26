@@ -299,7 +299,6 @@ body {
   }
 }
 
-
 /* ------------------------------------------------- Profile-style hero pages
    (promotion application view; modelled on the akaweb directory profile). */
 .profile-cover {
@@ -360,6 +359,105 @@ body {
   .rise-4,
   .fresh-dot {
     animation: none;
+  }
+}
+
+/* Motion for the Wi-Fi guide and payslip overview. Content stays visible
+   without JavaScript; animations run once and never delay interaction. */
+@keyframes portal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes portal-panel {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes portal-halo {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.portal-motion .portal-enter {
+  animation: portal-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.portal-motion [role='tabpanel'][data-state='active'],
+.portal-motion details[open] > :not(summary) {
+  animation: portal-panel 240ms ease-out both;
+}
+
+.portal-motion .portal-halo {
+  animation: portal-halo 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.portal-motion .portal-lift,
+.portal-motion .portal-choice {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.portal-motion summary,
+.portal-motion nav a {
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.portal-motion summary:hover {
+  color: var(--primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .portal-motion .portal-lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px -14px rgb(23 37 84 / 0.3);
+  }
+  .portal-motion .portal-choice:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+}
+
+.portal-motion .portal-lift:active,
+.portal-motion .portal-choice:not(:disabled):active {
+  transform: translateY(0) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .portal-motion,
+  .portal-motion *,
+  .portal-motion *::before,
+  .portal-motion *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .portal-motion .portal-lift,
+  .portal-motion .portal-choice {
+    transform: none !important;
   }
 }
 
@@ -575,7 +673,11 @@ body {
   border-radius: 3px;
   cursor: pointer;
   vertical-align: middle;
-  transition: border 0.2s linear, color 0.2s linear, width 0.2s linear, background-color 0.2s linear;
+  transition:
+    border 0.2s linear,
+    color 0.2s linear,
+    width 0.2s linear,
+    background-color 0.2s linear;
   -webkit-font-smoothing: subpixel-antialiased;
 }
 .xpay-modal .btn svg {
@@ -656,4 +758,3 @@ body {
     zoom: 0.79;
   }
 }
-

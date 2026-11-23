@@ -5,12 +5,13 @@
 // date, and "expired" once the end date passes while it is still active.
 //   GET /api/positions?status=current|expiring|expired|ended&q=&page=
 //   GET /api/positions/history/:staffNo   (printable position history)
+//   GET /api/positions/posts   POST /api/positions/posts { label }   ranks of post (extendable list)
 import { Hono } from 'hono'
-import { positionSchema } from '#/lib/schemas'
+import { positionPostSchema, positionSchema } from '#/lib/schemas'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
 import { exec, insert, like, one, paging, parseId, rows, scalar, update } from '../lib/db'
-import { notFound } from '../lib/errors'
+import { AppError, notFound } from '../lib/errors'
 import { flag, nameSql, requireStaff } from '../lib/hr'
 import { validate } from '../lib/validate'
 
@@ -25,7 +26,21 @@ const STATUS_SQL: Record<string, string> = {
 
 const COLUMNS = `p.id, p.staff_no, p.start_date, p.end_date, p.unit_id, p.unit_domain, NULLIF(p.post, '') AS post,
   COALESCE(NULLIF(p.title, ''), NULLIF(p.post, '')) AS title, p.access, p.active, p.remark,
-  DATEDIFF(p.end_date, CURDATE()) AS days_left, ${nameSql()} AS full_name, u.long_name AS unit_name`
+  DATEDIFF(p.end_date, CURDATE()) AS days_left, ${nameSql()} AS full_name, u.long_name AS unit_name,
+  (SELECT pp.label FROM hrms_position_posts pp WHERE pp.code = p.post) AS post_label`
+
+/** A rank of post must be on the list (hrms_position_posts). */
+async function checkPost(post: string | null | undefined) {
+  if (post && !(await one('SELECT code FROM hrms_position_posts WHERE code = ?', [post]))) throw new AppError('Choose a rank of post from the list.', 422)
+}
+
+/** "Deputy Registrar" → "DEPUTY-REGISTRAR". */
+const postCode = (label: string) =>
+  label
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
 
 /** Heads and sub-heads named on a current position become the unit's head/sub-head. */
 async function syncUnitHead(data: { access: string | null; active: boolean; endDate: string; unitId: number; staffNo: number }) {
@@ -35,6 +50,30 @@ async function syncUnitHead(data: { access: string | null; active: boolean; endD
 }
 
 export const positionsRoute = new Hono()
+  .get('/posts', requirePermission('positions', 'view'), async (c) =>
+    c.json(
+      await rows(
+        `SELECT pp.code, pp.label, pp.sort, (SELECT COUNT(*) FROM position p WHERE p.post = pp.code) AS used
+           FROM hrms_position_posts pp WHERE pp.active = 1 ORDER BY pp.sort, pp.label`,
+      ),
+    ),
+  )
+  .post('/posts', requirePermission('positions', 'edit'), validate('json', positionPostSchema), async (c) => {
+    const label = c.req.valid('json').label.trim().replace(/\s+/g, ' ')
+    const code = postCode(label)
+    if (!code) throw new AppError('Use letters or numbers in the name.', 422)
+    const existing = await one<{ label: string; active: number }>('SELECT label, active FROM hrms_position_posts WHERE code = ? OR LOWER(label) = LOWER(?)', [code, label])
+    if (existing?.active) throw new AppError(`"${existing.label}" is already on the list.`, 409)
+    if (existing) await exec('UPDATE hrms_position_posts SET active = 1, label = ? WHERE code = ?', [label, code])
+    else
+      await exec('INSERT INTO hrms_position_posts (code, label, sort, created_by) VALUES (?, ?, (SELECT COALESCE(MAX(x.sort), 0) + 1 FROM (SELECT sort FROM hrms_position_posts) x), ?)', [
+        code,
+        label,
+        c.get('user').id,
+      ])
+    audit(c.get('user'), 'create', 'position', 0, `Added the rank of post "${label}" (${code})`)
+    return c.json({ code, label }, 201)
+  })
   .get('/', requirePermission('positions', 'view'), async (c) => {
     const q = c.req.query()
     const { page, pageSize, limit, offset } = paging(q, 25)
@@ -78,6 +117,7 @@ export const positionsRoute = new Hono()
   })
   .post('/', requirePermission('positions', 'edit'), validate('json', positionSchema), async (c) => {
     const data = c.req.valid('json')
+    await checkPost(data.post)
     const staff = await requireStaff(data.staffNo)
     const id = await insert('position', { ...data, active: flag(data.active), createdAt: new Date() })
     await syncUnitHead(data)
@@ -88,6 +128,7 @@ export const positionsRoute = new Hono()
     const id = parseId(c.req.param('id'))
     const data = c.req.valid('json')
     if (!(await one('SELECT id FROM position WHERE id = ?', [id]))) throw notFound('Position')
+    await checkPost(data.post)
     const staff = await requireStaff(data.staffNo)
     await update('position', id, { ...data, active: flag(data.active) })
     await syncUnitHead(data)

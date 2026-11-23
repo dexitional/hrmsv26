@@ -23,6 +23,7 @@ import { exec, insert, like, one, paging, parseId, rows, scalar, update, withTra
 import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, idList, nameSql, requireStaff } from '../lib/hr'
 import { validate } from '../lib/validate'
+import { inbox } from '../lib/inbox'
 
 const view = requirePermission('study', 'view')
 const edit = requirePermission('study', 'edit')
@@ -220,6 +221,15 @@ export const studyRoute = new Hono()
       comments: `${comments} — ${me.fullName} (HR)`,
       promoStatus: approve ? next : app.appstatus,
       activity: approve ? '1' : '2',
+    })
+    inbox({
+      staffNo: Number(app.staffNo),
+      category: 'STUDY',
+      priority: 'IMPORTANT',
+      title: approve ? (next === 5 ? 'Your intention to study was approved by HR' : `Your intention to study moved on: ${STUDY_STAGES[next]}`) : 'Your intention to study was not approved',
+      message: `${approve ? (next === 5 ? 'The Directorate of Human Resource approved your intention to study.' : 'Your intention to study was recommended and forwarded.') : 'Your intention to study was declined.'} ${comments}`,
+      link: '/portal/study',
+      linkLabel: 'See my study leave',
     })
     audit(me, 'update', 'study', id, `${approve ? 'Approved' : 'Declined'} intention to study of staff ${app.staffNo} (${STUDY_STAGES[next]})`)
     return c.json({ ok: true, appstatus: next })

@@ -9,6 +9,7 @@
 //   GET  /api/leave/statistics/:staffNo                    yearly summary + records (printable)
 //   CRUD /api/leave/types | holidays | constants | entitlements | balances | deferments
 //   POST /api/leave/deferments/:id/approve | /reject
+//   GET  /api/leave/approvers   GET /api/leave/approvers/:id/members   POST / PUT /:id / DELETE /:id   special approvers (leave_approver)
 import { Hono } from 'hono'
 import {
   leaveApplicationSchema,
@@ -19,8 +20,10 @@ import {
   leaveConstantSchema,
   leaveDeferSchema,
   leaveTypeSchema,
+  specialApproverSchema,
   staffNoSchema,
 } from '#/lib/schemas'
+import { specialApprovers } from '../lib/portal'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
 import { exec, insert, like, one, paging, parseId, rows, scalar, update } from '../lib/db'
@@ -28,6 +31,7 @@ import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, adjustGrantedLeaveForHoliday, countsWeekends, idList, leaveYear, nameSql, requireStaff, workingDays } from '../lib/hr'
 import type { LeaveAdjustment } from '../lib/hr'
 import { validate } from '../lib/validate'
+import { inbox } from '../lib/inbox'
 
 const view = requirePermission('leave', 'view')
 const edit = requirePermission('leave', 'edit')
@@ -163,6 +167,14 @@ export const leaveRoute = new Hono()
       await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ?', [leave.staffNo])
       if (leave.relievedBy) await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ? AND flag_leave = 2', [leave.relievedBy])
     }
+    const words: Record<string, [string, string]> = {
+      GRANTED: ['Your leave has been approved', 'The Directorate of Human Resource has approved your leave. Enjoy your time off and remember to resume on your resumption date.'],
+      'HR-REJECTED': ['Your leave was not approved', `The Directorate of Human Resource did not approve your leave application${remark ? `: ${remark}` : '.'}`],
+      ENDED: ['Your leave has been ended', `Your leave has been marked as ended by the Directorate of Human Resource${remark ? `: ${remark}` : '.'}`],
+      CANCELLED: ['Your leave was cancelled', `Your leave application was cancelled by the Directorate of Human Resource${remark ? `: ${remark}` : '.'}`],
+    }
+    const [title, message] = words[next]!
+    inbox({ staffNo: leave.staffNo, category: 'LEAVE', priority: next === 'GRANTED' ? 'IMPORTANT' : 'URGENT', title, message, link: '/portal/leave', linkLabel: 'See my leave' })
     audit(me, 'update', 'leave', id, `Leave #${id} of staff ${leave.staffNo}: ${leave.status} → ${next}`)
     return c.json({ ok: true, status: next })
   })
@@ -323,6 +335,78 @@ export const leaveRoute = new Hono()
     const id = parseId(c.req.param('id'))
     await remove('leave_constant', id, 'Leave constant')
     audit(c.get('user'), 'delete', 'leave_constant', id, 'Deleted leave constant')
+    return c.json({ ok: true })
+  })
+
+  // ------------------------------------------------------------ Special approvers
+  // Legacy leave_approver: a rule names staff, designations or units whose
+  // leave one person approves (in the portal's Leave manager) instead of
+  // their head. Values are comma lists, as the old portal kept them.
+  .get('/approvers', view, async (c) => {
+    const rules = await rows<{ id: number; field: string; value: string | null; approver: number }>('SELECT id, field, value, approver FROM leave_approver ORDER BY id')
+    const all = [...new Set(rules.flatMap((r) => idList(r.value)))]
+    const [people, jobs, units, approvers] = await Promise.all([
+      all.length ? rows<{ id: number; label: string }>(`SELECT s.staff_no AS id, ${nameSql()} AS label FROM staff s WHERE s.staff_no IN (${all.map(() => '?').join(', ')})`, all) : [],
+      all.length ? rows<{ id: number; label: string }>(`SELECT id, title AS label FROM job WHERE id IN (${all.map(() => '?').join(', ')})`, all) : [],
+      all.length ? rows<{ id: number; label: string }>(`SELECT id, long_name AS label FROM unit WHERE id IN (${all.map(() => '?').join(', ')})`, all) : [],
+      rules.length
+        ? rows<Record<string, any>>(
+            `SELECT s.staff_no, ${nameSql()} AS full_name, j.title AS job_title, u.long_name AS unit_name FROM staff s ${PLACEMENT}
+              WHERE s.staff_no IN (${rules.map(() => '?').join(', ')})`,
+            rules.map((r) => r.approver),
+          )
+        : [],
+    ])
+    const name = (field: string, id: number) =>
+      (field === 'staff_no' ? people : field === 'job_id' ? jobs : units).find((x) => Number(x.id) === id)?.label ?? `#${id}`
+    const out = []
+    for (const r of rules) {
+      const covered = await specialApprovers(r.id)
+      const a = approvers.find((x) => Number(x.staffNo) === Number(r.approver))
+      out.push({
+        id: r.id,
+        field: r.field,
+        values: [...new Set(idList(r.value))].map((v) => ({ value: v, label: name(r.field, v) })),
+        approver: Number(r.approver),
+        approverName: a?.fullName ?? null,
+        approverJob: a?.jobTitle ?? null,
+        approverUnit: a?.unitName ?? null,
+        members: covered.size,
+      })
+    }
+    return c.json(out)
+  })
+  .get('/approvers/:id/members', view, async (c) => {
+    const id = parseId(c.req.param('id'))
+    const covered = [...(await specialApprovers(id)).keys()]
+    if (!covered.length) return c.json([])
+    return c.json(
+      await rows(
+        `SELECT ${BRIEF_COLUMNS}, s.flag_leave FROM staff s ${PLACEMENT} WHERE s.staff_no IN (${covered.map(() => '?').join(', ')}) ORDER BY u.long_name, full_name`,
+        covered,
+      ),
+    )
+  })
+  .post('/approvers', edit, validate('json', specialApproverSchema), async (c) => {
+    const d = c.req.valid('json')
+    const approver = await requireStaff(d.approver)
+    const id = await insert('leave_approver', { field: d.field, value: [...new Set(d.values)].join(','), approver: d.approver })
+    audit(c.get('user'), 'create', 'leave_approver', id, `Special leave approver ${approver.fullName} (${d.approver}) for ${d.values.length} ${d.field === 'staff_no' ? 'staff' : d.field === 'job_id' ? 'designation(s)' : 'unit(s)'}`)
+    return c.json({ id }, 201)
+  })
+  .put('/approvers/:id', edit, validate('json', specialApproverSchema), async (c) => {
+    const id = parseId(c.req.param('id'))
+    const d = c.req.valid('json')
+    const approver = await requireStaff(d.approver)
+    if (!(await one('SELECT id FROM leave_approver WHERE id = ?', [id]))) throw notFound('Special approver')
+    await exec('UPDATE leave_approver SET field = ?, value = ?, approver = ? WHERE id = ?', [d.field, [...new Set(d.values)].join(','), d.approver, id])
+    audit(c.get('user'), 'update', 'leave_approver', id, `Special leave approver ${approver.fullName} (${d.approver}) updated`)
+    return c.json({ id })
+  })
+  .delete('/approvers/:id', manage, async (c) => {
+    const id = parseId(c.req.param('id'))
+    await remove('leave_approver', id, 'Special approver')
+    audit(c.get('user'), 'delete', 'leave_approver', id, 'Removed a special leave approver')
     return c.json({ ok: true })
   })
 

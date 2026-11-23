@@ -85,21 +85,51 @@ export async function leaveApprovees(staff: PortalUser): Promise<Array<number>> 
     )
     for (const r of subHeads) if (r.staffNo) out.add(Number(r.staffNo))
   }
-  // Named approvers (legacy leave_approver: by designation or by staff number).
-  const rules = await rows<{ field: string; value: string }>('SELECT field, value FROM leave_approver WHERE approver = ?', [staff.staffNo])
-  const jobIds = rules.filter((r) => r.field === 'job_id').flatMap((r) => r.value.split(',').map(Number)).filter((n) => n > 0)
-  const named = rules.filter((r) => r.field === 'staff_no').flatMap((r) => r.value.split(',').map(Number)).filter((n) => n > 0)
-  for (const n of named) out.add(n)
-  if (jobIds.length) {
-    const byJob = await rows<{ staffNo: number }>(
-      `SELECT s.staff_no FROM staff s LEFT JOIN promotion cp ON cp.id = s.promo_id
-        WHERE COALESCE(cp.job_id, s.job_id) IN (${marks(jobIds)}) AND s.staff_status IN ${ACTIVE_IN} AND COALESCE(s.flag_delete, 0) = 0`,
-      jobIds,
-    )
-    for (const r of byJob) out.add(r.staffNo)
-  }
+  // Special approvers (legacy leave_approver, Admin → Leave → Special approvers):
+  // staff covered by a rule have their leave approved by that rule's approver,
+  // not by their head, as the old portal intended.
+  const special = await specialApprovers()
+  for (const n of [...out]) if (special.get(n) && !special.get(n)!.has(staff.staffNo)) out.delete(n)
+  for (const [n, approvers] of special) if (approvers.has(staff.staffNo)) out.add(n)
   out.delete(staff.staffNo)
   return [...out]
+}
+
+/**
+ * Every active staff member a special-approver rule covers, with the
+ * approvers whose rules cover them. Rules name staff numbers, designations
+ * (job_id) or units (unit_id) as comma lists.
+ */
+export async function specialApprovers(onlyRule?: number): Promise<Map<number, Set<number>>> {
+  const rules = await rows<{ id: number; field: string; value: string | null; approver: number | null }>(
+    `SELECT id, field, value, approver FROM leave_approver WHERE approver IS NOT NULL${onlyRule ? ' AND id = ?' : ''}`,
+    onlyRule ? [onlyRule] : [],
+  )
+  const out = new Map<number, Set<number>>()
+  const add = (staffNo: number, approver: number) => {
+    if (!staffNo || staffNo === approver) return
+    if (!out.has(staffNo)) out.set(staffNo, new Set())
+    out.get(staffNo)!.add(approver)
+  }
+  const ids = (v: string | null) => [...new Set(String(v ?? '').split(',').map(Number).filter((n) => n > 0))]
+  for (const rule of rules) {
+    const approver = Number(rule.approver)
+    const list = ids(rule.value)
+    if (!list.length) continue
+    if (rule.field === 'staff_no') {
+      const active = await rows<{ staffNo: number }>(`SELECT staff_no FROM staff WHERE staff_no IN (${marks(list)}) AND staff_status IN ${ACTIVE_IN} AND COALESCE(flag_delete, 0) = 0`, list)
+      for (const r of active) add(Number(r.staffNo), approver)
+    } else if (rule.field === 'job_id' || rule.field === 'unit_id') {
+      const col = rule.field === 'job_id' ? 'COALESCE(cp.job_id, s.job_id)' : 'COALESCE(cp.unit_id, s.unit_id)'
+      const found = await rows<{ staffNo: number }>(
+        `SELECT s.staff_no FROM staff s LEFT JOIN promotion cp ON cp.id = s.promo_id
+          WHERE ${col} IN (${marks(list)}) AND s.staff_status IN ${ACTIVE_IN} AND COALESCE(s.flag_delete, 0) = 0`,
+        list,
+      )
+      for (const r of found) add(Number(r.staffNo), approver)
+    }
+  }
+  return out
 }
 
 /** Everyone in the team (for the staff, promotion, study and appraisal managers). */

@@ -37,9 +37,13 @@ import { properName } from '#/lib/text-case'
 import { publicLink } from './circulars'
 import { checkApplication } from './leave'
 import { disciplinaryHistory } from './disciplinary'
+import { HELPDESK_CODES, SUPPORT_LABELS } from '#/lib/support'
+import { notifySupportAssignees } from '../lib/support'
 import { INTENTION_HEAD_PENDING, deleteIntention, loadIntention, updateIntention } from './study'
 import { listBanks, listQualifications, listRelatives } from './staff-records'
 import { loadStaffProfile } from './staff'
+import { contactCorrectionDetails } from '../lib/contact-correction'
+import { loadRelativeMedicalPass } from '../lib/relative-medical-pass'
 
 const OPEN_LEAVE = "('STAFF-PENDING', 'HEAD-PENDING', 'HR-PENDING')"
 const say = (staff: { fullName: string; staffNo: number }, what: string) => `Staff portal: ${staff.fullName} (${staff.staffNo}) ${what}`
@@ -83,7 +87,7 @@ export const portalRoute = new Hono()
            ${MY_CIRCULARS} ORDER BY c.published_at DESC LIMIT 4`,
         [me.staffNo],
       ),
-      scalar("SELECT COUNT(*) FROM notification WHERE staff_no = ? AND read_flag = '0'", [me.staffNo]),
+      scalar("SELECT COUNT(*) FROM notification WHERE staff_no = ? AND read_flag = '0' AND archived_at IS NULL", [me.staffNo]),
       scalar("SELECT COUNT(*) FROM staff_request WHERE staff_no = ? AND status IN ('OPEN', 'IN_PROGRESS')", [me.staffNo]),
       me.isManager
         ? leaveApprovees(me).then((list) =>
@@ -109,13 +113,31 @@ export const portalRoute = new Hono()
     const { dobLog: _dobLog, ...rest } = profile as Record<string, unknown>
     return c.json({ ...rest, relatives: relatives.filter((r) => r.active === '1'), banks: masked, qualifications })
   })
+  .get('/relatives/:id/medical-pass.pdf', async (c) => {
+    const me = c.get('staff')
+    c.header('Cache-Control', 'no-store')
+    const relative = await loadRelativeMedicalPass(me.staffNo, Number(c.req.param('id')))
+    const { relativeMedicalPassPdf } = await import('../lib/relative-medical-pass-pdf')
+    const pdf = await relativeMedicalPassPdf({ relative, staff: { staffNo: me.staffNo, name: me.fullName }, generatedAt: new Date().toISOString() })
+    return c.body(new Uint8Array(pdf), 200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="medical-pass-${relative.id}.pdf"`,
+      'X-Content-Type-Options': 'nosniff',
+    })
+  })
+  .get('/relatives/:id/medical-pass', async (c) => {
+    const me = c.get('staff')
+    c.header('Cache-Control', 'no-store')
+    const relative = await loadRelativeMedicalPass(me.staffNo, Number(c.req.param('id')))
+    return c.json({ relative, staff: { staffNo: me.staffNo, name: me.fullName }, generatedAt: new Date().toISOString() })
+  })
   .put('/profile/contact', validate('json', contactUpdateSchema), async (c) => {
     const me = c.get('staff')
     const d = c.req.valid('json')
     await exec(
-      `UPDATE staff SET phone = ?, email = ?, address = ?, paddress = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?,
+      `UPDATE staff SET address = ?, paddress = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?,
               emergency_address = ?, ghana_card_no = ?, nhis_number = ?, nhis_expire_date = ?, updated_at = NOW() WHERE staff_no = ?`,
-      [d.phone, d.email, d.address, d.paddress, d.emergencyName, d.emergencyRelation, d.emergencyPhone, d.emergencyAddress, d.ghanaCardNo, d.nhisNumber, d.nhisExpireDate, me.staffNo],
+      [d.address, d.paddress, d.emergencyName, d.emergencyRelation, d.emergencyPhone, d.emergencyAddress, d.ghanaCardNo, d.nhisNumber, d.nhisExpireDate, me.staffNo],
     )
     audit(null, 'update', 'staff', me.staffNo, say(me, 'updated their contact details'))
     return c.json({ ok: true })
@@ -160,10 +182,10 @@ export const portalRoute = new Hono()
     const [data, total] = await Promise.all([
       rows(
         `SELECT id, type, action, title, message, read_flag = '1' AS is_read, priority = '2' AS important, datetime
-           FROM notification WHERE staff_no = ? ORDER BY datetime DESC, id DESC LIMIT ? OFFSET ?`,
+           FROM notification WHERE staff_no = ? AND archived_at IS NULL ORDER BY datetime DESC, id DESC LIMIT ? OFFSET ?`,
         [me.staffNo, limit, offset],
       ),
-      scalar('SELECT COUNT(*) FROM notification WHERE staff_no = ?', [me.staffNo]),
+      scalar('SELECT COUNT(*) FROM notification WHERE staff_no = ? AND archived_at IS NULL', [me.staffNo]),
     ])
     return c.json({ data, total, page, pageSize })
   })
@@ -324,7 +346,12 @@ export const portalRoute = new Hono()
     const me = c.get('staff')
     const file = await loadPromotion(parseId(c.req.param('id')))
     if (!file || Number(file.staffNo) !== me.staffNo) throw notFound('Application')
-    return c.json(file)
+    // Assessors are confidential: the applicant sees only how many there are.
+    const keys = ['assessor1', 'assessor2', 'assessor3', 'assessor4', 'assessor5', 'assessor6']
+    const assessorCount = keys.filter((k) => file[k]).length
+    for (const k of keys) delete file[k]
+    const first = await scalar<string | null>("SELECT NULLIF(first_appoint_date, '0000-00-00') FROM staff WHERE staff_no = ?", [me.staffNo])
+    return c.json({ ...file, assessorCount, firstAppointDate: first })
   })
   .get('/promotion/:id/file', async (c) => streamPromotionFile(c, parseId(c.req.param('id')), c.get('staff').staffNo, 'own'))
   .post('/promotion', validate('json', promotionApplySchema), async (c) => {
@@ -497,11 +524,14 @@ export const portalRoute = new Hono()
   .get('/requests', async (c) => {
     const me = c.get('staff')
     const category = c.req.query('category')
+    // Helpdesk & Support covers its categories and the older catch-all "IT".
+    const helpdesk = c.req.query('group') === 'helpdesk' ? ['IT', ...HELPDESK_CODES] : null
+    const where = helpdesk ? ` AND category IN (${helpdesk.map(() => '?').join(', ')})` : category ? ' AND category = ?' : ''
     return c.json(
       await rows(
-        `SELECT id, category, title, description, attachment, attachment_name, status, response, responded_at, created_at, updated_at
-           FROM staff_request WHERE staff_no = ?${category ? ' AND category = ?' : ''} ORDER BY created_at DESC, id DESC`,
-        category ? [me.staffNo, category] : [me.staffNo],
+        `SELECT id, category, title, description, data_field, current_value, correct_value, attachment, attachment_name, status, response, responded_at, created_at, updated_at
+           FROM staff_request WHERE staff_no = ?${where} ORDER BY created_at DESC, id DESC`,
+        [me.staffNo, ...(helpdesk ?? (category ? [category] : []))],
       ),
     )
   })
@@ -510,8 +540,22 @@ export const portalRoute = new Hono()
     const d = c.req.valid('json')
     const open = await scalar("SELECT COUNT(*) FROM staff_request WHERE staff_no = ? AND status IN ('OPEN', 'IN_PROGRESS')", [me.staffNo])
     if (Number(open) >= 10) throw new AppError('You have 10 open requests. Please wait for some to be resolved first.', 429)
-    const id = await insert('staff_request', { staffNo: me.staffNo, category: d.category, title: d.title, description: d.description, attachment: d.attachment, attachmentName: d.attachment ? (d.attachmentName ?? 'Attachment') : null, status: 'OPEN' })
-    audit(null, 'create', 'service_request', id, say(me, `opened a ${d.category.toLowerCase()} request: ${d.title}`))
+    const correction = d.category === 'DATA_CORRECTION'
+    const contact = correction ? await contactCorrectionDetails(me.staffNo, d.dataField, d.correctValue) : null
+    const id = await insert('staff_request', {
+      staffNo: me.staffNo,
+      category: d.category,
+      title: d.title,
+      description: d.description,
+      dataField: correction ? d.dataField : null,
+      currentValue: contact ? contact.currentValue : correction ? d.currentValue : null,
+      correctValue: contact ? contact.correctValue : correction ? d.correctValue : null,
+      attachment: d.attachment,
+      attachmentName: d.attachment ? (d.attachmentName ?? 'Attachment') : null,
+      status: 'OPEN',
+    })
+    audit(null, 'create', 'service_request', id, say(me, `opened a ${(SUPPORT_LABELS[d.category] ?? d.category).toLowerCase()} request: ${d.title}`))
+    void notifySupportAssignees(id, new URL(c.req.url).origin).catch((err) => console.error('[support] notify failed:', err))
     return c.json({ id }, 201)
   })
   .post('/requests/:id/close', async (c) => {

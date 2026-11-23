@@ -28,6 +28,7 @@ import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, activeStaffSql, leaveYear, nameSql, requireStaff } from '../lib/hr'
 import { inList, leaveApprovees, requireManager, teamStaff, teamUnits } from '../lib/portal'
 import { validate } from '../lib/validate'
+import { inbox } from '../lib/inbox'
 import { cleanHtml } from '../lib/rich-text'
 import { decideStudy, isOpen, levelName, notifyStudyApplicant, notifyStudyLevel, studyActing, studyFile } from '../lib/study-approval'
 import { loadIntention } from './study'
@@ -380,16 +381,15 @@ export const portalManageRoute = new Hono()
     if (!done.affectedRows) throw new AppError('This application has already been decided.', 409)
     // Into the staff member's portal inbox, as the legacy portal did.
     const words = decision === 'approve' ? 'recommended by your head and sent to the Directorate of Human Resource for approval' : `not recommended by your head${remark ? `: ${remark}` : ''}`
-    void exec(
-      "INSERT INTO notification (type, staff_no, action, title, message, read_flag, priority, datetime) VALUES ('LEAVE', ?, ?, ?, ?, '0', ?, NOW())",
-      [
-        leave.staffNo,
-        `Leave ${decision === 'approve' ? 'Approval' : 'Rejection'} - Head`,
-        decision === 'approve' ? 'Leave recommended' : 'Leave not recommended',
-        `Your leave application of ${leave.approvedDays} day(s) from ${leave.startDate} has been ${words}.${reliever ? ` Your reliever is ${reliever.fullName}.` : ''}`.replace(/[^\x00-\xFF]/g, ''),
-        decision === 'approve' ? '1' : '2',
-      ],
-    ).catch(() => undefined)
+    inbox({
+      staffNo: leave.staffNo,
+      category: 'LEAVE',
+      priority: 'IMPORTANT',
+      title: decision === 'approve' ? 'Leave recommended' : 'Leave not recommended',
+      message: `Your leave application of ${leave.approvedDays} day(s) from ${leave.startDate} has been ${words}.${reliever ? ` Your reliever is ${reliever.fullName}.` : ''}`,
+      link: '/portal/leave',
+      linkLabel: 'See my leave',
+    })
     audit(
       null,
       'update',

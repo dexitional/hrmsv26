@@ -1,3 +1,4 @@
+import { emailRecoveryRoute } from './modules/email-recovery'
 // The Hono app, mounted at /api/* by routes/api/$.ts (which strips the
 // prefix before calling .fetch()).
 import { Hono } from 'hono'
@@ -27,6 +28,10 @@ import { portalRoute } from './modules/portal'
 import { portalAuthRoute } from './modules/portal-auth'
 import { portalManageRoute } from './modules/portal-manage'
 import { portalProcurementRoute } from './modules/portal-procurement'
+import { portalInboxRoute } from './modules/portal-inbox'
+import { portalVehiclesRoute } from './modules/portal-vehicles'
+import { vehiclesRoute } from './modules/vehicles'
+import { portalWirelessRoute } from './modules/portal-wireless'
 import { portalPayslipsRoute } from './modules/portal-payslips'
 import { payslipsRoute } from './modules/payslips'
 import { serviceDeskRoute } from './modules/service-desk'
@@ -37,6 +42,7 @@ const app = new Hono()
 app.onError(errorHandler)
 app.get('/health', (c) => c.json({ ok: true }))
 
+app.route('/auth/recovery', emailRecoveryRoute)
 app.route('/auth', authRoute)
 app.route('/files', filesRoute)
 app.route('/lookups', lookupsRoute)
@@ -58,12 +64,16 @@ app.route('/promotions', promotionsRoute)
 app.route('/circulars', circularsRoute)
 app.route('/service-desk', serviceDeskRoute)
 app.route('/payslips', payslipsRoute)
+app.route('/vehicles', vehiclesRoute)
 // Staff portal. Sign-in and management are mounted before the staff
 // services, whose sign-in check covers everything else under /portal.
 app.route('/portal/auth', portalAuthRoute)
 app.route('/portal/manage/procurement', portalProcurementRoute)
 app.route('/portal/manage', portalManageRoute)
 app.route('/portal/payslips', portalPayslipsRoute)
+app.route('/portal/wireless', portalWirelessRoute)
+app.route('/portal/inbox', portalInboxRoute)
+app.route('/portal/vehicles', portalVehiclesRoute)
 app.route('/portal', portalRoute)
 app.route('/notifications', notificationsRoute)
 app.route('/users', usersRoute)

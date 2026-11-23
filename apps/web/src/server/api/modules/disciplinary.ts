@@ -12,6 +12,7 @@ import { PLACEMENT, nameSql, requireStaff, staffContact } from '../lib/hr'
 import { notifyLater } from '../lib/messaging'
 import { disciplinaryIssued, salutation } from '../lib/templates'
 import { validate } from '../lib/validate'
+import { inbox } from '../lib/inbox'
 import { sentenceCase } from '#/lib/text-case'
 
 /** Reasons were typed in capitals in the legacy system. */
@@ -56,6 +57,17 @@ export const disciplinaryRoute = new Hono()
       const msg = disciplinaryIssued({ salute: salutation(person), actionType: data.actionType, issueDate: data.issueDate })
       notifyLater({ kind: 'disciplinary', key: `disciplinary:${id}`, staffNo: data.staffNo, entityId: id, name: salutation(person), phone: person.phone, email: person.uccMail || person.email, ...msg })
     }
+    const label = data.actionType.charAt(0) + data.actionType.slice(1).toLowerCase()
+    inbox({
+      staffNo: data.staffNo,
+      category: 'DISCIPLINARY',
+      priority: 'CRITICAL',
+      title: `Notice of disciplinary action: ${label}`,
+      message: `This is to formally notify you that ${label.toLowerCase() === 'warning' ? 'a warning' : `a ${label.toLowerCase()}`} was issued against you on ${data.issueDate}. Please contact the Directorate of Human Resource for the details of this action and any next steps.`,
+      link: '/portal/disciplinary',
+      linkLabel: 'See my record',
+      dedupe: `disciplinary:${id}`,
+    })
     audit(c.get('user'), 'create', 'disciplinary', id, `${data.actionType} issued to ${staff.fullName} (${data.staffNo})`)
     return c.json({ id }, 201)
   })

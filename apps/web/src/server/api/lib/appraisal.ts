@@ -10,6 +10,7 @@ import type { z } from 'zod'
 import type { formASchema } from '#/lib/schemas'
 import { exec, one, rows, withTransaction } from './db'
 import { AppError } from './errors'
+import { inbox } from './inbox'
 
 export const EMPLOYEE_SIGNED = 'Employee Signed'
 export const SUPERVISOR_SIGNED = 'Supervisor Signed'
@@ -124,12 +125,6 @@ export async function saveFormA(
 }
 
 /** A row in the staff member's portal inbox (legacy notification table, Latin-1). */
-export function notifyStaff(staffNo: number, action: string, title: string, message: string) {
-  const latin1 = (t: string) => t.replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '')
-  void exec("INSERT INTO notification (type, staff_no, action, title, message, read_flag, priority, datetime) VALUES ('APPRAISAL', ?, ?, ?, ?, '0', '1', NOW())", [
-    staffNo,
-    latin1(action),
-    latin1(title),
-    latin1(message),
-  ]).catch(() => undefined)
+export function notifyStaff(staffNo: number, _action: string, title: string, message: string) {
+  inbox({ staffNo, category: 'APPRAISAL', priority: 'IMPORTANT', title, message, link: '/portal/appraisal', linkLabel: 'Open my appraisal' })
 }

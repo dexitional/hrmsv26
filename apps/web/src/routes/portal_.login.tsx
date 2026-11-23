@@ -1,3 +1,4 @@
+import { EmailPasswordRecoveryDialog } from '#/components/auth/email-password-recovery'
 // Staff portal sign-in: the same design as the admin sign-in, with Google
 // (UCC email) and a one-time code sent to the phone and email on the staff
 // record. Staff have no portal passwords.
@@ -53,6 +54,7 @@ function Alert({ children, tone = 'error' }: { children: React.ReactNode; tone?:
 }
 
 function PortalLogin() {
+  const [recoveryOpen, setRecoveryOpen] = useState(false)
   const navigate = useNavigate()
   const { next, error: signInError } = Route.useSearch()
   const [identifier, setIdentifier] = useState('')
@@ -141,7 +143,7 @@ function PortalLogin() {
                   placeholder="Staff number or UCC email"
                   className={BRUTAL_INPUT}
                 />
-                <p className="text-xs font-medium text-muted-foreground">We send a one-time code to the phone and email on your staff record.</p>
+                <p className="pt-2 text-center text-[11px] font-medium text-muted-foreground">We'll send a code to your HR registered phone and email.</p>
               </div>
             </>
           ) : (
@@ -166,7 +168,7 @@ function PortalLogin() {
 
           {error && <Alert>{error}</Alert>}
 
-          <button type="submit" disabled={request.isPending || verify.isPending || (!sent && identifier.trim().length < 3) || (Boolean(sent) && code.length !== 6)} className={`${BRUTAL_BUTTON} mt-2`}>
+          <button type="submit" disabled={request.isPending || verify.isPending || (!sent && identifier.trim().length < 3) || (Boolean(sent) && code.length !== 6)} className={`${BRUTAL_BUTTON} ${!sent && !error ? '-mt-3' : 'mt-2'}`}>
             {request.isPending || verify.isPending ? (
               <>
                 <Loader2 className="size-4 animate-spin" /> {sent ? 'Checking…' : 'Sending…'}
@@ -190,8 +192,10 @@ function PortalLogin() {
               </a>
             </div>
           )}
-          <p className="mb-4 w-full text-center text-xs font-medium text-muted-foreground">Powered by MIS-DICTS</p>
+          <button type="button" onClick={() => setRecoveryOpen(true)} className="-mt-3 text-center text-xs font-bold text-primary underline-offset-4 hover:underline">Forgot password?</button>
+          <p className="mx-auto mt-3 mb-4 rounded-full bg-primary/15 px-3 py-1 text-center text-xs font-medium text-primary">Powered by MIS-DICTS</p>
         </form>
+        <EmailPasswordRecoveryDialog open={recoveryOpen} onOpenChange={setRecoveryOpen} mode="portal" />
         <p className="mt-8 text-xs font-medium text-muted-foreground">All rights reserved, UCC-DHR &copy; {new Date().getFullYear()}</p>
       </div>
     </div>
