@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
-import { Eye, FileClock, Pencil, Plus, Printer, UserCheck, UserX, Users } from 'lucide-react'
+import { Eye, FileClock, Pencil, Plus, Printer, Trash2, UserCheck, UserX, Users } from 'lucide-react'
 import { cn } from '@hrms/ui'
 import { LEGACY_STAFF_STATUSES, STAFF_GROUPS, STAFF_STATUSES } from '@hrms/db/types'
 import { api } from '#/lib/api-client'
@@ -17,6 +17,8 @@ import { useJobs, useUnits } from '#/components/admin/lookups'
 import { AgeBadge, EmptyState, PageHeader, StaffCell, StatusBadge } from '#/components/admin/page'
 import { RowActions } from '#/components/admin/row-actions'
 import { useCan } from '#/components/admin/session'
+import { StaffExitDialog } from '#/components/forms/staff-exit-dialog'
+import { StaffDeleteDialog } from '#/components/forms/staff-delete-dialog'
 
 const search = z.object({
   tab: z.enum(['active', 'inactive', 'contract']).optional(),
@@ -44,10 +46,13 @@ function StaffPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const set = (patch: Partial<z.infer<typeof search>>) => (setPage(1), navigate({ search: (prev) => ({ ...prev, ...patch }) }))
   const canEdit = useCan('staff', 'edit')
+  const canDelete = useCan('staff', 'manage')
   const units = useUnits()
   const jobs = useJobs()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
+  const [exitStaff, setExitStaff] = useState<Row | null>(null)
+  const [deleteStaff, setDeleteStaff] = useState<Row | null>(null)
   const { data, isLoading } = useQuery({
     queryKey: ['staff', { ...s, tab, q, page }],
     queryFn: () => api.get<Data>('/staff', { ...s, tab, q, page }),
@@ -134,6 +139,8 @@ function StaffPage() {
                   { label: 'View profile', icon: Eye, onSelect: () => navigate({ to: '/admin/staff/$staffNo', params: { staffNo: String(r.staffNo) } }) },
                   { label: 'Print profile', icon: Printer, onSelect: () => window.open(`/print/staff/${r.staffNo}`, '_blank') },
                   { label: 'Edit', icon: Pencil, hidden: !canEdit, onSelect: () => navigate({ to: '/admin/staff/$staffNo/edit', params: { staffNo: String(r.staffNo) } }) },
+                  { label: 'Exit Staff', icon: UserX, hidden: !canEdit, onSelect: () => setExitStaff(r) },
+                  { label: 'Delete staff', icon: Trash2, danger: true, hidden: !canDelete, onSelect: () => setDeleteStaff(r) },
                 ]}
               />
             ),
@@ -141,6 +148,8 @@ function StaffPage() {
         ]}
       />
       {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />}
+      {exitStaff && <StaffExitDialog key={exitStaff.staffNo} staff={exitStaff} onClose={() => setExitStaff(null)} />}
+      {deleteStaff && <StaffDeleteDialog key={deleteStaff.staffNo} staff={deleteStaff} onClose={() => setDeleteStaff(null)} onDeleted={() => setPage(1)} />}
     </>
   )
 }

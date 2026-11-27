@@ -4,6 +4,11 @@
 //            · granted leave whose end date has passed is marked ENDED (the staff
 //              member and their reliever are released) and, when it ended within
 //              the last 7 days, the staff member is told it ended and when to resume;
+//            · leave locks (staff.flag_leave_lock) that nothing holds any more are
+//              switched off: leave that has ended, and, from 31 December,
+//              applications the head never decided; and the leave status
+//              (staff.flag_leave: on leave / relieving) once that leave has
+//              ended (lib/leave-lock.ts);
 //            · staff whose granted leave ends within the next 3 days get a reminder;
 //            · staff celebrating their birthday get birthday wishes;
 //            · Inbox reminders that are due (lib/inbox.ts: leave entitlement and
@@ -20,6 +25,7 @@ import { notify } from '../api/lib/messaging'
 import { birthday, leaveEnded, leaveReminder, nssThanks, greetingName, salutation } from '../api/lib/templates'
 import { properName } from '#/lib/text-case'
 import { sendScheduledReminders } from '../api/lib/inbox'
+import { releaseLeaveFlags, releaseLeaveLocks, syncLeaveLocks } from '../api/lib/leave-lock'
 
 export const DAILY_HOUR_GMT = 7
 export type JobName = 'daily' | 'nss'
@@ -48,6 +54,7 @@ async function endFinishedLeave(t: Tally) {
     count(t, 'leave_ended')
     await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ? AND flag_leave = 1', [l.staffNo])
     if (l.relievedBy) await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ? AND flag_leave = 2', [l.relievedBy])
+    await syncLeaveLocks([l.staffNo, l.relievedBy])
     // Only recent endings are announced; old backlog is closed quietly.
     if (!Number(l.recent)) {
       count(t, 'leave_ended_quietly')
@@ -130,6 +137,9 @@ export async function runJob(job: JobName, opts: { trigger: 'schedule' | 'manual
   try {
     if (job === 'daily') {
       await endFinishedLeave(t)
+      count(t, 'leave_locks_released', await releaseLeaveLocks())
+      const flags = await releaseLeaveFlags()
+      count(t, 'leave_flags_released', flags.onLeave + flags.relieving)
       await remindLeaveEnding(t)
       await sendBirthdays(t)
       // Inbox only (no SMS or email); set INBOX_REMINDERS=false to stop them.

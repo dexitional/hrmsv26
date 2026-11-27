@@ -10,7 +10,7 @@ import { Field } from '#/components/admin/form'
 import { useSave } from '#/components/admin/mutations'
 import { EmptyState, PageHeader } from '#/components/admin/page'
 import { ProfileSkeleton } from '#/components/admin/skeletons'
-import { FormAStatus, FormAView } from '#/components/appraisal/shared'
+import { AppraisalWorkflow, SupervisorFormStatus, SupervisorFormView } from '#/components/appraisal/shared'
 
 export const Route = createFileRoute('/portal/appraisal/a/$year')({ component: MyFormA })
 
@@ -26,8 +26,13 @@ function MyFormA() {
   const waiting = Number(f.status) === 1
   return (
     <>
-      <PageHeader back={{ to: '/portal/appraisal', label: 'Appraisal' }} eyebrow="Form A" title={`Appraisal ${year}`} meta={<FormAStatus status={Number(f.status)} />} />
-      <FormAView form={f} />
+      <PageHeader back={{ to: '/portal/appraisal', label: 'Appraisal' }} eyebrow="Form B" title={`Appraisal ${year}`} meta={<SupervisorFormStatus status={Number(f.status)} />} />
+      {f.workflow && (
+        <div className="mb-4">
+          <AppraisalWorkflow steps={f.workflow} />
+        </div>
+      )}
+      <SupervisorFormView form={f} />
       {waiting && (
         <Card className="mt-4 border-primary/30">
           <CardHeader title="Your comments and signature" description="Once you sign, the appraisal is complete and can no longer be changed." />

@@ -6,6 +6,8 @@
 //   GET  /api/leave/working-days?start=&end=&staffNo=     leave days (by the staff member's category), resumption date, holidays
 //   GET  /api/leave/reliever/:staffNo                      reliever status
 //   POST /api/leave/reliever/remove                        clear a staff member's reliever flag
+//   GET  /api/leave/lock/:staffNo                          leave lock (staff.flag_leave_lock) and what holds it
+//   POST /api/leave/lock/reset                             switch a staff member's leave lock off
 //   GET  /api/leave/statistics/:staffNo                    yearly summary + records (printable)
 //   CRUD /api/leave/types | holidays | constants | entitlements | balances | deferments
 //   POST /api/leave/deferments/:id/approve | /reject
@@ -27,6 +29,7 @@ import { specialApprovers } from '../lib/portal'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
 import { exec, insert, like, one, paging, parseId, rows, scalar, update } from '../lib/db'
+import { applicantLockSql, relieverLockSql, syncLeaveLocks } from '../lib/leave-lock'
 import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, adjustGrantedLeaveForHoliday, countsWeekends, idList, leaveYear, nameSql, requireStaff, workingDays } from '../lib/hr'
 import type { LeaveAdjustment } from '../lib/hr'
@@ -119,13 +122,14 @@ export const leaveRoute = new Hono()
       enteredBy: me.id,
       updatedAt: new Date(),
     })
+    await syncLeaveLocks([data.staffNo, data.relievedBy])
     audit(me, 'create', 'leave', id, `Leave applied for ${staff.fullName} (${counted.approvedDays} days from ${data.startDate})`)
     return c.json({ id }, 201)
   })
   .put('/records/:id', edit, validate('json', leaveApplicationSchema), async (c) => {
     const id = parseId(c.req.param('id'))
     const data = c.req.valid('json')
-    const existing = await one<{ status: string; staffNo: number }>('SELECT status, staff_no FROM leave_dump WHERE id = ?', [id])
+    const existing = await one<{ status: string; staffNo: number; relievedBy: number | null }>('SELECT status, staff_no, relieved_by FROM leave_dump WHERE id = ?', [id])
     if (!existing) throw notFound('Leave application')
     if (!['HR-PENDING', 'HEAD-PENDING'].includes(existing.status))
       throw new AppError('Only applications still pending with the head or HR can be edited.', 409)
@@ -134,6 +138,7 @@ export const leaveRoute = new Hono()
     if (data.relievedBy) await requireStaff(data.relievedBy)
     const counted = await checkApplication(data, staff, id)
     await update('leave_dump', id, { ...data, ...counted, updatedAt: new Date() })
+    await syncLeaveLocks([data.staffNo, data.relievedBy, existing.relievedBy])
     audit(c.get('user'), 'update', 'leave', id, `Edited leave application of ${staff.fullName}`)
     return c.json({ id })
   })
@@ -167,6 +172,8 @@ export const leaveRoute = new Hono()
       await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ?', [leave.staffNo])
       if (leave.relievedBy) await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ? AND flag_leave = 2', [leave.relievedBy])
     }
+    // Ended, rejected or cancelled: the lock comes off unless something else holds it.
+    await syncLeaveLocks([leave.staffNo, leave.relievedBy])
     const words: Record<string, [string, string]> = {
       GRANTED: ['Your leave has been approved', 'The Directorate of Human Resource has approved your leave. Enjoy your time off and remember to resume on your resumption date.'],
       'HR-REJECTED': ['Your leave was not approved', `The Directorate of Human Resource did not approve your leave application${remark ? `: ${remark}` : '.'}`],
@@ -194,8 +201,31 @@ export const leaveRoute = new Hono()
   .post('/reliever/remove', edit, validate('json', staffNoSchema), async (c) => {
     const { staffNo } = c.req.valid('json')
     const staff = await requireStaff(staffNo)
-    await exec('UPDATE staff SET flag_leave = 0 WHERE staff_no = ?', [staffNo])
+    await exec('UPDATE staff SET flag_leave = 0, flag_leave_lock = 0 WHERE staff_no = ?', [staffNo])
     audit(c.get('user'), 'update', 'leave', staffNo, `Removed reliever status of ${staff.fullName} (${staffNo})`)
+    return c.json({ ok: true })
+  })
+
+  // ------------------------------------------------------------ Leave lock
+  .get('/lock/:staffNo', view, async (c) => {
+    const staff = await requireStaff(Number(c.req.param('staffNo')))
+    const lock = await scalar('SELECT flag_leave_lock FROM staff WHERE staff_no = ?', [staff.staffNo])
+    // What still holds the lock (lib/leave-lock.ts): their own applications, and leave they relieve.
+    const holding = await rows(
+      `SELECT l.id, l.staff_no, ${nameSql()} AS full_name, t.title AS type, l.start_date, l.end_date, l.status,
+              l.staff_no <> ? AS as_reliever
+         FROM leave_dump l LEFT JOIN staff s ON s.staff_no = l.staff_no LEFT JOIN leave_type t ON t.id = l.type_id
+        WHERE (l.staff_no = ? AND ${applicantLockSql('l')}) OR (l.relieved_by = ? AND ${relieverLockSql('l')})
+        ORDER BY l.start_date DESC`,
+      [staff.staffNo, staff.staffNo, staff.staffNo],
+    )
+    return c.json({ staff, locked: Number(lock ?? 0) === 1, holding })
+  })
+  .post('/lock/reset', edit, validate('json', staffNoSchema), async (c) => {
+    const { staffNo } = c.req.valid('json')
+    const staff = await requireStaff(staffNo)
+    await exec('UPDATE staff SET flag_leave_lock = 0 WHERE staff_no = ?', [staffNo])
+    audit(c.get('user'), 'update', 'leave', staffNo, `Reset the leave lock of ${staff.fullName} (${staffNo})`)
     return c.json({ ok: true })
   })
 

@@ -1,8 +1,8 @@
 // Leave records: applications by status and year, with HR actions, plus the
-// reliever and statistics tools.
+// reliever, leave-lock and statistics tools.
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { BarChart3, Ban, CalendarPlus, CheckCircle2, CircleStop, Pencil, Printer, UserMinus, XCircle } from 'lucide-react'
+import { BarChart3, Ban, CalendarPlus, CheckCircle2, CircleStop, LockOpen, Pencil, Printer, UserMinus, XCircle } from 'lucide-react'
 import { api } from '#/lib/api-client'
 import type { Page } from '#/lib/api-client'
 import { date } from '#/lib/format'
@@ -40,6 +40,7 @@ export function LeaveRecords({ status, year: yearParam, onFilter }: { status?: s
   const [type, setType] = useState('')
   const [page, setPage] = useState(1)
   const [reliever, setReliever] = useState(false)
+  const [lock, setLock] = useState(false)
   const [stats, setStats] = useState(false)
   const [form, setForm] = useState<{ row: Row | null } | null>(null)
   const { data, isLoading } = useQuery({
@@ -63,6 +64,7 @@ export function LeaveRecords({ status, year: yearParam, onFilter }: { status?: s
     <>
       {dialog}
       <RelieverPrompt open={reliever} onOpenChange={setReliever} />
+      <LeaveLockPrompt open={lock} onOpenChange={setLock} />
       <LeaveApplicationDialog value={form} onClose={() => setForm(null)} />
       <StaffPrompt
         open={stats}
@@ -82,6 +84,9 @@ export function LeaveRecords({ status, year: yearParam, onFilter }: { status?: s
             <>
               <Button variant="secondary" onClick={() => setReliever(true)}>
                 <UserMinus /> Remove reliever
+              </Button>
+              <Button variant="secondary" onClick={() => setLock(true)}>
+                <LockOpen /> Reset leave lock
               </Button>
               <Button onClick={() => setForm({ row: null })}>
                 <CalendarPlus /> Apply for leave
@@ -181,6 +186,59 @@ function RelieverStatus({ staffNo }: { staffNo: number }) {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+function LeaveLockPrompt({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const reset = useSave((staffNo: number) => api.post('/leave/lock/reset', { staffNo }), {
+    invalidate: ['leave-lock', 'staff'],
+    success: 'Leave lock reset',
+    onDone: () => onOpenChange(false),
+    onError: setError,
+  })
+  return (
+    <StaffPrompt
+      open={open}
+      onOpenChange={(o) => (setError(null), onOpenChange(o))}
+      title="Reset leave lock"
+      description="Switches the staff member's leave lock off, so they can apply for leave again in the staff portal."
+      submitLabel="Reset leave lock"
+      busy={reset.isPending}
+      error={error}
+      onSubmit={(s) => reset.mutate(s.staffNo)}
+    >
+      {(staff) => (staff ? <LeaveLockStatus staffNo={staff.staffNo} /> : null)}
+    </StaffPrompt>
+  )
+}
+
+function LeaveLockStatus({ staffNo }: { staffNo: number }) {
+  const { data } = useQuery({
+    queryKey: ['leave-lock', staffNo],
+    queryFn: () => api.get<{ locked: boolean; holding: Array<Row> }>(`/leave/lock/${staffNo}`),
+  })
+  if (!data) return null
+  return (
+    <div className="rounded-xl border bg-slate-50 p-3 text-sm">
+      <p>
+        Current status: <b>{data.locked ? 'Locked' : 'Not locked'}</b>
+      </p>
+      {data.holding.length > 0 && (
+        <>
+          <ul className="mt-2 space-y-1 text-xs text-slate-600">
+            {data.holding.map((l) => (
+              <li key={l.id}>
+                {l.asReliever ? `Reliever for ${l.fullName} (${l.staffNo})` : `Own ${l.type ?? ''} leave`}, {date(l.startDate)} – {date(l.endDate)} · {l.status}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-amber-700">
+            These applications still hold the lock, so it will come back on the next time one of them changes. To clear it for good, end, reject or cancel the application.
+          </p>
+        </>
       )}
     </div>
   )

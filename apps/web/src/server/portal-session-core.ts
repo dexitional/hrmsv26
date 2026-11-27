@@ -54,7 +54,7 @@ export async function readStaffNoFromToken(token: string | undefined): Promise<n
 export async function portalUserFromToken(token: string | undefined): Promise<PortalUser | null> {
   const t = await readStaffToken(token)
   if (!t) return null
-  const user = await getPortalUser(t.staffNo)
+  const user = await cachedPortalUser(t.staffNo)
   if (!user || !t.actor) return user
   const [[admin]] = await getPool().query<Array<RowDataPacket>>(
     `SELECT id, full_name FROM hrms_users WHERE id = ? AND is_active = 1 AND role IN (${SWITCH_ACCESS_ROLES.map(() => '?').join(', ')})`,
@@ -109,29 +109,63 @@ export function headTitle(heads: Array<HeadOf>): string | null {
   return academic ? 'Head of department' : 'Head of section / unit'
 }
 
+// Every portal request needs the signed-in staff member (five queries), so
+// each worker keeps them for a short while. Any admin-side change clears this
+// worker's copies at once (see api/app.ts); the other worker's expire within
+// CACHE_MS. Sign-in itself always reads fresh (getPortalUser).
+const CACHE_MS = 30_000
+const CACHE_MAX = 3000
+const cache = new Map<number, { user: PortalUser; expires: number }>()
+
+export async function cachedPortalUser(staffNo: number): Promise<PortalUser | null> {
+  const now = Date.now()
+  const hit = cache.get(staffNo)
+  if (hit && hit.expires > now) return hit.user
+  const user = await getPortalUser(staffNo)
+  if (!user) {
+    cache.delete(staffNo)
+    return null
+  }
+  if (cache.size >= CACHE_MAX) {
+    for (const [k, v] of cache) if (v.expires <= now) cache.delete(k)
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!)
+  }
+  cache.set(staffNo, { user, expires: now + CACHE_MS })
+  return user
+}
+
+/** Drops cached portal users (one staff member, or everyone). */
+export function forgetPortalUsers(staffNo?: number) {
+  if (staffNo === undefined) cache.clear()
+  else cache.delete(staffNo)
+}
+
 export async function getPortalUser(staffNo: number): Promise<PortalUser | null> {
   const pool = getPool()
-  const [rows] = await pool.query<Array<RowDataPacket>>(
-    `SELECT s.staff_no, s.title, s.fname, s.mname, s.lname, s.gender, s.staff_status, s.phone,
-            LOWER(TRIM(s.ucc_mail)) AS ucc_mail, COALESCE(cp.staff_group, s.staff_group) AS staff_group,
-            u.id AS unit_id, u.long_name AS unit_name, j.title AS job_title
-       FROM staff s
-       LEFT JOIN promotion cp ON cp.id = s.promo_id
-       LEFT JOIN unit u ON u.id = COALESCE(cp.unit_id, s.unit_id)
-       LEFT JOIN job j ON j.id = COALESCE(cp.job_id, s.job_id)
-      WHERE s.staff_no = ? AND s.staff_status IN ${ACTIVE} AND COALESCE(s.flag_delete, 0) = 0`,
-    [staffNo],
-  )
+  // Independent lookups, so they run side by side on the pool.
+  const [[rows], [heads], [[approver]], [procures], [[admin]]] = await Promise.all([
+    pool.query<Array<RowDataPacket>>(
+      `SELECT s.staff_no, s.title, s.fname, s.mname, s.lname, s.gender, s.staff_status, s.phone,
+              LOWER(TRIM(s.ucc_mail)) AS ucc_mail, COALESCE(cp.staff_group, s.staff_group) AS staff_group,
+              u.id AS unit_id, u.long_name AS unit_name, j.title AS job_title
+         FROM staff s
+         LEFT JOIN promotion cp ON cp.id = s.promo_id
+         LEFT JOIN unit u ON u.id = COALESCE(cp.unit_id, s.unit_id)
+         LEFT JOIN job j ON j.id = COALESCE(cp.job_id, s.job_id)
+        WHERE s.staff_no = ? AND s.staff_status IN ${ACTIVE} AND COALESCE(s.flag_delete, 0) = 0`,
+      [staffNo],
+    ),
+    pool.query<Array<RowDataPacket>>(
+      `SELECT id AS unit_id, long_name AS unit_name, level, type, IF(unit_head = ?, 'head', 'subhead') AS role
+         FROM unit WHERE active = '1' AND (unit_head = ? OR unit_subhead = ?) ORDER BY level, long_name`,
+      [staffNo, staffNo, staffNo],
+    ),
+    pool.query<Array<RowDataPacket>>('SELECT COUNT(*) AS n FROM leave_approver WHERE approver = ?', [staffNo]),
+    pool.query<Array<RowDataPacket>>("SELECT id AS unit_id, long_name AS unit_name FROM unit WHERE active = '1' AND apply_procure = ? ORDER BY long_name", [String(staffNo)]),
+    pool.query<Array<RowDataPacket>>('SELECT role FROM hrms_users WHERE staff_no = ? AND is_active = 1 LIMIT 1', [staffNo]),
+  ])
   const s = rows[0]
   if (!s) return null
-  const [heads] = await pool.query<Array<RowDataPacket>>(
-    `SELECT id AS unit_id, long_name AS unit_name, level, type, IF(unit_head = ?, 'head', 'subhead') AS role
-       FROM unit WHERE active = '1' AND (unit_head = ? OR unit_subhead = ?) ORDER BY level, long_name`,
-    [staffNo, staffNo, staffNo],
-  )
-  const [[approver]] = await pool.query<Array<RowDataPacket>>('SELECT COUNT(*) AS n FROM leave_approver WHERE approver = ?', [staffNo])
-  const [procures] = await pool.query<Array<RowDataPacket>>("SELECT id AS unit_id, long_name AS unit_name FROM unit WHERE active = '1' AND apply_procure = ? ORDER BY long_name", [String(staffNo)])
-  const [[admin]] = await pool.query<Array<RowDataPacket>>('SELECT role FROM hrms_users WHERE staff_no = ? AND is_active = 1 LIMIT 1', [staffNo])
   const headList: Array<HeadOf> = heads.map((h) => ({
     unitId: h.unit_id,
     unitName: properName(h.unit_name) ?? h.unit_name,

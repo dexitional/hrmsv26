@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, Pencil, Send, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, Send, Trash2, Undo2 } from 'lucide-react'
 import { api } from '#/lib/api-client'
 import { properName } from '#/lib/text-case'
 import { Button } from '#/components/ui/button'
@@ -32,6 +32,11 @@ function MyApplication() {
     success: 'Draft deleted',
     onDone: () => navigate({ to: '/portal/promotion' }),
   })
+  const recall = useSave(() => api.post(`/portal/promotion/${id}/recall`), {
+    invalidate: ['portal'],
+    success: 'Taken back to a draft. Make your changes, then submit it again.',
+    onDone: () => navigate({ to: '/portal/promotion/apply', search: { type: Number(f?.type ?? 0), draft: Number(id) } }),
+  })
   if (isLoading) return <ProfileSkeleton />
   if (!f) return <EmptyState title="Application not found" />
   const draft = Number(f.promoStatus) === 0
@@ -45,7 +50,21 @@ function MyApplication() {
         title={f.appliedRank ? `Application for ${properName(f.appliedRank)}` : 'Application'}
         meta={<StateBadge state={f.state} />}
         actions={
-          draft && (
+          f.canRecall ? (
+            <Button
+              variant="outline"
+              onClick={() =>
+                confirm({
+                  title: 'Take this application back to a draft?',
+                  description: 'Your head of department has not acted on it yet. It leaves their list until you submit it again.',
+                  confirmLabel: 'Back to draft',
+                  onConfirm: () => recall.mutateAsync(undefined),
+                })
+              }
+            >
+              <Undo2 /> Edit (back to draft)
+            </Button>
+          ) : draft && (
             <>
               <Button
                 variant="outline"

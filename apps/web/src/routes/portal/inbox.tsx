@@ -52,24 +52,30 @@ type Data = {
 }
 
 const CATEGORY_DOT: Record<string, string> = {
-  LEAVE: 'bg-sky-500',
+  LEAVE: 'bg-primary',
   PROMOTION: 'bg-violet-500',
   STUDY: 'bg-indigo-500',
-  APPRAISAL: 'bg-teal-500',
+  APPRAISAL: 'bg-secondary-light-foreground',
   DISCIPLINARY: 'bg-rose-600',
   VEHICLE: 'bg-amber-500',
   SUPPORT: 'bg-emerald-500',
-  CIRCULAR: 'bg-primary',
+  CIRCULAR: 'bg-secondary-strong',
   PROCUREMENT: 'bg-orange-500',
-  REMINDER: 'bg-fuchsia-500',
+  REMINDER: 'bg-blue-steel',
   GENERAL: 'bg-slate-400',
 }
 
-const PRIORITY_STYLE: Record<InboxPriority, { chip: string; tab: string; icon: typeof Flag }> = {
-  CRITICAL: { chip: 'bg-rose-100 text-rose-700 ring-rose-200', tab: 'text-rose-700 border-rose-600', icon: AlertOctagon },
-  URGENT: { chip: 'bg-orange-100 text-orange-700 ring-orange-200', tab: 'text-orange-700 border-orange-500', icon: Zap },
-  IMPORTANT: { chip: 'bg-amber-100 text-amber-800 ring-amber-200', tab: 'text-amber-800 border-amber-500', icon: Flag },
-  REGULAR: { chip: 'bg-slate-100 text-slate-600 ring-slate-200', tab: 'text-primary border-primary', icon: Mail },
+// chip: the label on a message; tab: the active tab; count: the "n new" pill on a tab.
+const PRIORITY_STYLE: Record<InboxPriority, { chip: string; tab: string; count: string; icon: typeof Flag }> = {
+  CRITICAL: { chip: 'bg-rose-100 text-rose-700 ring-rose-200', tab: 'text-rose-700 border-rose-600', count: 'bg-rose-600 text-white', icon: AlertOctagon },
+  URGENT: { chip: 'bg-primary-soft text-primary ring-primary/15', tab: 'text-primary border-primary', count: 'bg-primary-soft text-primary', icon: Zap },
+  IMPORTANT: {
+    chip: 'bg-secondary-light text-secondary-light-foreground ring-secondary-strong',
+    tab: 'text-secondary-light-foreground border-secondary-light-foreground',
+    count: 'bg-secondary-light text-secondary-light-foreground',
+    icon: Flag,
+  },
+  REGULAR: { chip: 'bg-slate-100 text-slate-600 ring-slate-200', tab: 'text-primary border-primary', count: 'bg-primary text-primary-foreground', icon: Mail },
 }
 
 /** Today: "14:05"; this year: "12 Nov"; earlier: "12/11/2024". */
@@ -224,7 +230,7 @@ function Inbox() {
                     <Icon className="size-4" />
                     {p ? PRIORITY_LABELS[p] : 'All'}
                     {unread > 0 && (
-                      <span className={cn('rounded-full px-2 py-0.5 text-[0.65rem] font-bold', p === 'CRITICAL' ? 'bg-rose-600 text-white' : p === 'URGENT' ? 'bg-orange-500 text-white' : 'bg-primary text-white')}>
+                      <span className={cn('rounded-full px-2 py-0.5 text-[0.65rem] font-bold', style.count)}>
                         {unread} new
                       </span>
                     )}
@@ -350,7 +356,7 @@ function Message({ id, onBack, onAct }: { id: number; onBack: () => void; onAct:
           </span>
         </div>
         <div className="mb-6 flex items-center gap-3">
-          <span className={cn('flex size-10 items-center justify-center rounded-full text-sm font-bold text-white', CATEGORY_DOT[m.category] ?? 'bg-slate-400')}>
+          <span className={cn('flex size-10 items-center justify-center rounded-full text-sm font-bold text-white', CATEGORY_DOT[m.category] ?? 'bg-slate-400', m.category === 'CIRCULAR' && 'text-secondary-light-foreground')}>
             {(CATEGORY_LABELS[m.category] ?? 'G').charAt(0)}
           </span>
           <span className="min-w-0 flex-1">

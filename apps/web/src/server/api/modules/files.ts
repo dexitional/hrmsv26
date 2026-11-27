@@ -5,7 +5,7 @@
 import { Hono } from 'hono'
 import { requireUser } from '../lib/auth'
 import { AppError } from '../lib/errors'
-import { ATTACHMENT_EXTENSIONS, MAX_PHOTO_BYTES, PHOTO_EXTENSIONS, readStored, saveUpload } from '../lib/storage'
+import { ATTACHMENT_EXTENSIONS, MAX_PHOTO_BYTES, PHOTO_EXTENSIONS, saveUpload, sendStored, storedMime } from '../lib/storage'
 
 export const filesRoute = new Hono()
   .post('/', requireUser, async (c) => {
@@ -28,14 +28,13 @@ export const filesRoute = new Hono()
   })
   .get('/*', requireUser, async (c) => {
     const relative = c.req.path.replace(/^.*?\/files\//, '')
-    const stored = await readStored(relative)
-    if (!stored) throw new AppError('File not found.', 404)
     const name = c.req.query('name')?.replace(/[^\w.\- ()]/g, '_') ?? relative.split('/').pop()!
-    const inline = stored.mime === 'application/pdf' || stored.mime.startsWith('image/')
-    return c.body(new Uint8Array(stored.data), 200, {
-      'content-type': stored.mime,
+    const mime = storedMime(relative)
+    const inline = mime === 'application/pdf' || mime.startsWith('image/')
+    const res = await sendStored(c, relative, {
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${name}"`,
-      'x-content-type-options': 'nosniff',
       'cache-control': 'private, max-age=3600',
     })
+    if (!res) throw new AppError('File not found.', 404)
+    return res
   })

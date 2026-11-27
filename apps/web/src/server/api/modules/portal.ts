@@ -15,8 +15,8 @@
 //   PUT/DELETE /api/portal/study/intentions/:id   own, only while it is still with the head of unit
 //   GET  /api/portal/disciplinary   own record (printable)
 //   GET  /api/portal/appraisal          GET /api/portal/appraisal/questions
-//   GET  /api/portal/appraisal/a/:year  POST /api/portal/appraisal/a/:year/sign   (Form A: comment and sign)
-//   POST /api/portal/appraisal/b        GET|PUT /api/portal/appraisal/b/:id       (Form B: self-appraisal)
+//   GET  /api/portal/appraisal/a/:year  POST /api/portal/appraisal/a/:year/sign   (supervisor's Form B: comment and sign)
+//   POST /api/portal/appraisal/b        GET|PUT /api/portal/appraisal/b/:id       (self-appraisal, Form A: editable until countersigned)
 //   GET  /api/portal/tax?year=         GRA tax records (legacy gratax)
 //   GET  /api/portal/requests?category=   POST /api/portal/requests   POST /api/portal/requests/:id/close
 //   POST /api/portal/files              upload an attachment (PDF, Word, Excel or image)
@@ -24,9 +24,10 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { STUDY_STAGES } from '@hrms/db'
 import { contactUpdateSchema, formASignSchema, studyIntentionSchema, portalLeaveSchema, promotionApplySchema, promotionResubmitSchema, selfAppraisalSchema, serviceRequestSchema } from '#/lib/schemas'
-import { EMPLOYEE_SIGNED, appraisalQuestions, formASummaries, loadFormA, loadFormB } from '../lib/appraisal'
+import { EMPLOYEE_SIGNED, appraisalQuestions, appraisee, formASummaries, loadFormA, loadFormB } from '../lib/appraisal'
+import { appraisalWorkflow } from '#/lib/appraisal-forms'
 import { audit } from '../lib/audit'
-import { applicantParticulars, checkApplicant, loadPromotion, notifyLevelHeads, promotionState, resubmit, saveApplication, streamPromotionFile } from '../lib/promotion'
+import { applicantParticulars, checkApplicant, loadPromotion, notifyLevelHeads, promotionState, resubmit, saveApplication, streamPromotionFile, viaHodOnly } from '../lib/promotion'
 import { exec, insert, like, one, paging, parseId, rows, scalar } from '../lib/db'
 import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, countsWeekends, leavePeriod, leaveYear, nameSql, requireStaff } from '../lib/hr'
@@ -36,6 +37,7 @@ import { validate } from '../lib/validate'
 import { properName } from '#/lib/text-case'
 import { publicLink } from './circulars'
 import { checkApplication } from './leave'
+import { syncLeaveLocks } from '../lib/leave-lock'
 import { disciplinaryHistory } from './disciplinary'
 import { HELPDESK_CODES, SUPPORT_LABELS } from '#/lib/support'
 import { notifySupportAssignees } from '../lib/support'
@@ -46,6 +48,17 @@ import { contactCorrectionDetails } from '../lib/contact-correction'
 import { loadRelativeMedicalPass } from '../lib/relative-medical-pass'
 
 const OPEN_LEAVE = "('STAFF-PENDING', 'HEAD-PENDING', 'HR-PENDING')"
+
+/** A submitted application its applicant may take back to a draft: with the head of department, and no one but the applicant has acted on it. */
+async function canRecall(id: number, staffNo: number) {
+  const p = await one<{ promoStatus: number; stageStatus: number; returned: number | null }>(
+    'SELECT promo_status, stage_status, returned FROM staff_promotion WHERE promotion_id = ? AND staff_no = ?',
+    [id, String(staffNo)],
+  )
+  if (!p || Number(p.promoStatus) !== 1 || Number(p.stageStatus) !== 0 || Number(p.returned ?? 0) !== 0) return false
+  const others = await scalar('SELECT COUNT(*) FROM promo_activities WHERE promotion_id = ? AND COALESCE(user_id, 0) <> ?', [id, staffNo])
+  return Number(others) === 0
+}
 const say = (staff: { fullName: string; staffNo: number }, what: string) => `Staff portal: ${staff.fullName} (${staff.staffNo}) ${what}`
 
 /** Circulars sent to this person (published from the HRMS). */
@@ -108,10 +121,10 @@ export const portalRoute = new Hono()
       listBanks(me.staffNo),
       listQualifications(me.staffNo),
     ])
-    // Staff see only the last digits of their account numbers.
-    const masked = banks.map((b) => ({ ...b, accountNo: b.accountNo ? `•••• ${String(b.accountNo).slice(-4)}` : null }))
+    // Their own full account numbers are shown on the Bank tab (signed-in staff
+    // member only); the printed profile masks them to the last four digits.
     const { dobLog: _dobLog, ...rest } = profile as Record<string, unknown>
-    return c.json({ ...rest, relatives: relatives.filter((r) => r.active === '1'), banks: masked, qualifications })
+    return c.json({ ...rest, relatives: relatives.filter((r) => r.active === '1'), banks, qualifications })
   })
   .get('/relatives/:id/medical-pass.pdf', async (c) => {
     const me = c.get('staff')
@@ -119,9 +132,11 @@ export const portalRoute = new Hono()
     const relative = await loadRelativeMedicalPass(me.staffNo, Number(c.req.param('id')))
     const { relativeMedicalPassPdf } = await import('../lib/relative-medical-pass-pdf')
     const pdf = await relativeMedicalPassPdf({ relative, staff: { staffNo: me.staffNo, name: me.fullName }, generatedAt: new Date().toISOString() })
+    // Shown in the portal's PDF popup; ?download=1 saves it instead.
+    const name = `medical-pass-${relative.code.replace(/[^\w-]/g, '') || relative.id}.pdf`
     return c.body(new Uint8Array(pdf), 200, {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="medical-pass-${relative.id}.pdf"`,
+      'Content-Disposition': `${c.req.query('download') === '1' ? 'attachment' : 'inline'}; filename="${name}"`,
       'X-Content-Type-Options': 'nosniff',
     })
   })
@@ -257,6 +272,8 @@ export const portalRoute = new Hono()
       appliedDate: new Date(),
       updatedAt: new Date(),
     })
+    // Applied: the leave lock goes on (lib/leave-lock.ts).
+    await syncLeaveLocks([me.staffNo])
     audit(null, 'create', 'leave', id, say(me, `applied for ${counted.approvedDays} days of leave from ${period.startDate}`))
     return c.json({ id, days: counted.approvedDays, startDate: period.startDate, endDate: period.endDate, resumeDate: counted.resumeDate }, 201)
   })
@@ -265,6 +282,8 @@ export const portalRoute = new Hono()
     const id = parseId(c.req.param('id'))
     const done = await exec(`UPDATE leave_dump SET status = 'CANCELLED', updated_at = NOW() WHERE id = ? AND staff_no = ? AND status IN ${OPEN_LEAVE}`, [id, me.staffNo])
     if (!done.affectedRows) throw new AppError('Only applications that are still pending can be withdrawn.', 409)
+    const withdrawn = await one<{ relievedBy: number | null }>('SELECT relieved_by FROM leave_dump WHERE id = ?', [id])
+    await syncLeaveLocks([me.staffNo, withdrawn?.relievedBy])
     audit(null, 'update', 'leave', id, say(me, `withdrew leave application #${id}`))
     return c.json({ ok: true })
   })
@@ -319,7 +338,7 @@ export const portalRoute = new Hono()
     const [applications, mine] = await Promise.all([
       rows<Record<string, any>>(
         `SELECT p.promotion_id AS id, p.type, p.promo_status, p.stage_status, p.returned, p.promo_comments AS kind, p.submitted_at, p.activity_date,
-                j.title AS applied_rank
+                j.title AS applied_rank, NULLIF(p.staff_group, '') AS staff_group
            FROM staff_promotion p LEFT JOIN job j ON j.id = p.position_id
           WHERE p.staff_no = ? ORDER BY COALESCE(p.submitted_at, p.activity_date) DESC`,
         [String(me.staffNo)],
@@ -333,12 +352,15 @@ export const portalRoute = new Hono()
     const ranks = await rows(`SELECT id AS value, title AS label FROM job WHERE active = '1'${mine?.jobType ? ' AND type = ?' : ''} ORDER BY title`, mine?.jobType ? [mine.jobType] : [])
     const open = (type: number) => applications.find((a) => Number(a.type) === type && ![7, 8].includes(Number(a.promoStatus)))
     return c.json({
-      applications: applications.map((a) => ({ ...a, state: promotionState(a as never) })),
+      applications: applications.map((a) => ({ ...a, state: promotionState(a as never), staffRoute: viaHodOnly(a.staffGroup ?? me.staffGroup) })),
       ranks,
-      // Senior members fill the full promotion form and may apply for contract renewal.
-      detailed: me.staffGroup === 'SM',
+      // Everyone fills the online promotion form: senior members theirs, senior and
+      // junior staff theirs (head of department → Directorate of HR). Contract
+      // renewal is for senior members.
+      detailed: true,
       canRenew: me.staffGroup === 'SM',
-      particulars: me.staffGroup === 'SM' ? { ...(await applicantParticulars(me.staffNo)), academic: mine?.jobType === 'ACADEMIC' } : null,
+      staffRoute: viaHodOnly(me.staffGroup),
+      particulars: { ...(await applicantParticulars(me.staffNo)), academic: mine?.jobType === 'ACADEMIC', group: me.staffGroup },
       open: { promotion: open(0)?.id ?? null, renewal: open(1)?.id ?? null },
     })
   })
@@ -351,14 +373,28 @@ export const portalRoute = new Hono()
     const assessorCount = keys.filter((k) => file[k]).length
     for (const k of keys) delete file[k]
     const first = await scalar<string | null>("SELECT NULLIF(first_appoint_date, '0000-00-00') FROM staff WHERE staff_no = ?", [me.staffNo])
-    return c.json({ ...file, assessorCount, firstAppointDate: first })
+    return c.json({ ...file, assessorCount, firstAppointDate: first, canRecall: await canRecall(file.promotionId, me.staffNo) })
+  })
+  // Back to a draft, to change it: only while the head of department has not acted on it.
+  .post('/promotion/:id/recall', async (c) => {
+    const me = c.get('staff')
+    const id = parseId(c.req.param('id'))
+    if (!(await canRecall(id, me.staffNo))) throw new AppError('Your head of department has already acted on this application, so it can no longer be taken back to a draft.', 409)
+    const done = await exec(
+      "UPDATE staff_promotion SET promo_status = 0, stage_status = 0, stage = 'Draft', submitted_at = NULL WHERE promotion_id = ? AND staff_no = ? AND promo_status = 1 AND stage_status = 0 AND COALESCE(returned, 0) = 0",
+      [id, String(me.staffNo)],
+    )
+    if (!done.affectedRows) throw new AppError('This application can no longer be taken back to a draft.', 409)
+    await exec('UPDATE promotion_data SET status = 0 WHERE promo_id = ?', [id])
+    await exec('INSERT INTO promo_apply_log (promo_id, staff_no, activity_done) VALUES (?, ?, ?)', [id, String(me.staffNo), 'Recalled to draft (staff portal)'])
+    audit(null, 'update', 'promotion', id, say(me, `took promotion application #${id} back to a draft`))
+    return c.json({ ok: true })
   })
   .get('/promotion/:id/file', async (c) => streamPromotionFile(c, parseId(c.req.param('id')), c.get('staff').staffNo, 'own'))
   .post('/promotion', validate('json', promotionApplySchema), async (c) => {
     const me = c.get('staff')
     const d = c.req.valid('json')
     checkApplicant(me, d)
-    if (!d.submit && me.staffGroup !== 'SM') d.submit = true
     const id = await saveApplication(me, d, null)
     audit(null, 'create', 'promotion', id, say(me, d.submit ? `applied for ${d.type === 1 ? 'contract renewal' : 'promotion'} (#${id})` : `saved a draft promotion application (#${id})`))
     if (d.submit) await notifyLevelHeads(id, 1)
@@ -409,7 +445,7 @@ export const portalRoute = new Hono()
     ])
     return c.json({ intentions: intentions.map((i) => ({ ...i, stageLabel: STUDY_STAGES[Number(i.appstatus)] ?? '—' })), requests, leaves })
   })
-  // ------------------------------------------------------------ Appraisal (Form A from the supervisor, Form B by the staff member)
+  // ------------------------------------------------------------ Appraisal (Form A by the staff member, Form B from the supervisor; see lib/appraisal.ts)
 
   .get('/appraisal', async (c) => {
     const me = c.get('staff')
@@ -429,9 +465,12 @@ export const portalRoute = new Hono()
   })
   .get('/appraisal/questions', async (c) => c.json(await appraisalQuestions()))
   .get('/appraisal/a/:year', async (c) => {
-    const form = await loadFormA(c.get('staff').staffNo, c.req.param('year'))
+    const me = c.get('staff')
+    const year = c.req.param('year')
+    const [form, staff, self] = await Promise.all([loadFormA(me.staffNo, year), requireStaff(me.staffNo), loadFormB({ staffNo: me.staffNo, year })])
     if (!form) throw notFound('Appraisal')
-    return c.json(form)
+    // `staff`: the particulars on the printed form; `workflow`: where the appraisal process stands.
+    return c.json({ ...form, staff: appraisee(staff), workflow: appraisalWorkflow(self, form) })
   })
   .post('/appraisal/a/:year/sign', validate('json', formASignSchema), async (c) => {
     const me = c.get('staff')
@@ -442,19 +481,21 @@ export const portalRoute = new Hono()
       [c.req.valid('json').comments, EMPLOYEE_SIGNED, me.staffNo, year],
     )
     if (!done.affectedRows) throw new AppError('There is no appraisal waiting for your signature for that year.', 409)
-    audit(null, 'update', 'appraisal', me.staffNo, say(me, `signed their ${year} appraisal (Form A)`))
+    audit(null, 'update', 'appraisal', me.staffNo, say(me, `signed their ${year} appraisal (Form B)`))
     return c.json({ ok: true })
   })
   .get('/appraisal/b/:id', async (c) => {
-    const form = await loadFormB({ id: parseId(c.req.param('id')), staffNo: c.get('staff').staffNo })
+    const me = c.get('staff')
+    const [form, staff] = await Promise.all([loadFormB({ id: parseId(c.req.param('id')), staffNo: me.staffNo }), requireStaff(me.staffNo)])
     if (!form) throw notFound('Self-appraisal')
-    return c.json(form)
+    // `staff`: the particulars on the printed form.
+    return c.json({ ...form, staff: appraisee(staff) })
   })
   .post('/appraisal/b', validate('json', selfAppraisalSchema), async (c) => {
     const me = c.get('staff')
     const d = c.req.valid('json')
     if (await one('SELECT app_self_id FROM staff_self_appraisal WHERE staff_no = ? AND yr_onreview = ?', [me.staffNo, d.year]))
-      throw new AppError(`You have already submitted a self-appraisal for ${d.year}. Open it to make changes before your supervisor countersigns.`, 409)
+      throw new AppError(`You have already submitted a self-appraisal for ${d.year}. Open it to make changes: you can until your supervisor countersigns it by completing your appraisal (Form B).`, 409)
     const id = await insert('staff_self_appraisal', {
       staffNo: me.staffNo,
       supervisorName: d.supervisorName,
@@ -470,7 +511,7 @@ export const portalRoute = new Hono()
       empSignedAt: new Date(),
       appStatus: 1,
     })
-    audit(null, 'create', 'appraisal', id, say(me, `submitted their ${d.year} self-appraisal (Form B)`))
+    audit(null, 'create', 'appraisal', id, say(me, `submitted their ${d.year} self-appraisal (Form A)`))
     return c.json({ id }, 201)
   })
   .put('/appraisal/b/:id', validate('json', selfAppraisalSchema), async (c) => {
@@ -483,8 +524,8 @@ export const portalRoute = new Hono()
         WHERE app_self_id = ? AND staff_no = ? AND app_status = 1`,
       [d.supervisorName, d.supervisorsRank, d.accomplishments, d.barriersChallenges, d.barriersChallengesGoal, d.strengthImprovement, d.newKnowledge, d.otherInformation, id, me.staffNo],
     )
-    if (!done.affectedRows) throw new AppError('This self-appraisal has been countersigned and can no longer be changed.', 409)
-    audit(null, 'update', 'appraisal', id, say(me, `updated their ${d.year} self-appraisal`))
+    if (!done.affectedRows) throw new AppError('Your supervisor has countersigned this self-appraisal (by completing your Form B), so it can no longer be changed.', 409)
+    audit(null, 'update', 'appraisal', id, say(me, `updated their ${d.year} self-appraisal (Form A)`))
     return c.json({ id })
   })
   .get('/tax', async (c) => {

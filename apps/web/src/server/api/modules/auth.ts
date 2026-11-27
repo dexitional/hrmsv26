@@ -19,21 +19,21 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { changePasswordSchema, loginSchema, switchAccessSchema } from '#/lib/schemas'
-import { properName } from '#/lib/text-case'
 import { SWITCH_ACCESS_ROLES } from '#/lib/permissions'
 import { SESSION_COOKIE, SESSION_TTL_SECONDS } from '#/server/session'
-import { signSessionToken } from '#/server/session-core'
+import { endAllSessions, signSessionToken } from '#/server/session-core'
 import { requireRoles, requireUser, sessionUser } from '../lib/auth'
 import { audit } from '../lib/audit'
+import { loginAudit, trackLoginAttempt } from '../lib/login-audit'
+import type { LoginMethod } from '../lib/login-audit'
+import { LOCK_MINUTES, clearLoginFailures, loginLocked, recordLoginFailure } from '../lib/login-lock'
 import { exec, one } from '../lib/db'
 import { AppError } from '../lib/errors'
-import { rateLimit } from '../lib/rate-limit'
+import { clientIp, rateLimit } from '../lib/rate-limit'
 import { validate } from '../lib/validate'
 import { googleStaff, startStaffSession } from './portal-auth'
 
 const STATE_COOKIE = 'hrms_oauth'
-const MAX_ATTEMPTS = 5
-const LOCK_MINUTES = 15
 // Compared against when the email is unknown, so timing doesn't reveal which
 // emails have accounts.
 let dummyHash: string | null = null
@@ -58,7 +58,8 @@ const safeNext = (value: string | undefined) =>
 const safePortalNext = (value: string | undefined) =>
   value && value.startsWith('/portal') && !value.startsWith('//') ? value.slice(0, 300) : '/portal'
 
-async function startSession(c: Context, userId: number) {
+/** Issues the admin session cookie (at the account's current session version). */
+export async function setSessionCookie(c: Context, userId: number) {
   setCookie(c, SESSION_COOKIE, await signSessionToken(userId), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -66,6 +67,11 @@ async function startSession(c: Context, userId: number) {
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   })
+}
+
+async function startSession(c: Context, userId: number, method: LoginMethod) {
+  await loginAudit(c, { audience: 'admin', method, outcome: 'success', userId })
+  await setSessionCookie(c, userId)
 }
 
 function decodeIdToken(idToken: string): Record<string, unknown> | null {
@@ -84,8 +90,8 @@ async function googleAccount(profile: { sub: string; email: string; picture: str
     [profile.sub, profile.email, profile.sub],
   )
   if (!user) return { error: 'no_account' as const }
-  if (!user.isActive) return { error: 'account_disabled' as const }
-  if (user.googleSub && user.googleSub !== profile.sub) return { error: 'google_mismatch' as const }
+  if (!user.isActive) return { error: 'account_disabled' as const, id: user.id }
+  if (user.googleSub && user.googleSub !== profile.sub) return { error: 'google_mismatch' as const, id: user.id }
   await exec(
     'UPDATE hrms_users SET google_sub = ?, avatar_url = COALESCE(?, avatar_url), last_login_at = NOW(), failed_login_attempts = 0 WHERE id = ?',
     [profile.sub, profile.picture, user.id],
@@ -96,36 +102,32 @@ async function googleAccount(profile: { sub: string; email: string; picture: str
 export const authRoute = new Hono()
   .get('/config', (c) => c.json({ google: Boolean(googleConfig()), devLogin: devLoginEnabled() }))
 
-  .post('/login', rateLimit('login', 20, 300), validate('json', loginSchema), async (c) => {
+  .post('/login', trackLoginAttempt('admin', 'password'), rateLimit('login', 20, 300), validate('json', loginSchema), async (c) => {
     const { email, password } = c.req.valid('json')
-    const user = await one<{
-      id: number
-      passwordHash: string | null
-      isActive: number
-      failedLoginAttempts: number
-      lockedUntil: string | null
-    }>('SELECT id, password_hash, is_active, failed_login_attempts, locked_until FROM hrms_users WHERE email = ?', [
-      email,
-    ])
+    const user = await one<{ id: number; passwordHash: string | null; isActive: number }>(
+      'SELECT id, password_hash, is_active FROM hrms_users WHERE email = ?',
+      [email],
+    )
     const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash())
-    if (!user || !user.isActive) throw new AppError('Incorrect email or password.', 401)
-    if (!user.passwordHash) throw new AppError('This account signs in with Google. Use “Continue with Google”.', 401)
-    if (user.lockedUntil && new Date(user.lockedUntil.replace(' ', 'T')) > new Date()) {
-      throw new AppError(`Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`, 423)
+    const denied = async (reason: string, message: string, status: 401 | 423 = 401): Promise<never> => {
+      await loginAudit(c, { audience: 'admin', method: 'password', outcome: 'failure', userId: user?.id, reason })
+      throw new AppError(message, status)
+    }
+    if (!user || !user.isActive) return denied('Account unavailable', 'Incorrect email or password.')
+    if (!user.passwordHash) return denied('Password sign-in unavailable', 'This account signs in with Google. Use “Continue with Google”.')
+    const ip = clientIp(c)
+    // Counted per account and IP (lib/login-lock.ts): a stranger's guesses
+    // don't lock the owner out from their own computer.
+    if (await loginLocked(user.id, ip)) {
+      return denied('Account locked', `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`, 423)
     }
     if (!ok) {
-      const attempts = user.failedLoginAttempts + 1
-      await exec(
-        `UPDATE hrms_users SET failed_login_attempts = ?, locked_until = IF(? >= ?, NOW() + INTERVAL ? MINUTE, NULL) WHERE id = ?`,
-        [attempts >= MAX_ATTEMPTS ? 0 : attempts, attempts, MAX_ATTEMPTS, LOCK_MINUTES, user.id],
-      )
-      throw new AppError('Incorrect email or password.', 401)
+      await recordLoginFailure(user.id, ip)
+      return denied('Incorrect password', 'Incorrect email or password.')
     }
-    await exec(
-      'UPDATE hrms_users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = ?',
-      [user.id],
-    )
-    await startSession(c, user.id)
+    await clearLoginFailures(user.id, ip)
+    await exec('UPDATE hrms_users SET failed_login_attempts = 0, last_login_at = NOW() WHERE id = ?', [user.id])
+    await startSession(c, user.id, 'password')
     return c.json({ ok: true })
   })
 
@@ -160,7 +162,11 @@ export const authRoute = new Hono()
     const portal = mode === 'portal'
     const next = portal ? safePortalNext(nextRaw) : safeNext(nextRaw)
     deleteCookie(c, STATE_COOKIE, { path: '/api/auth' })
-    const fail = (error: string) => c.redirect(`${portal ? '/portal/login' : '/login'}?error=${error}&next=${encodeURIComponent(next)}`, 302)
+    let failedUserId: number | undefined
+    const fail = async (error: string) => {
+      await loginAudit(c, { audience: portal ? 'staff' : 'admin', method: 'google', outcome: 'failure', userId: failedUserId, reason: error })
+      return c.redirect(`${portal ? '/portal/login' : '/login'}?error=${error}&next=${encodeURIComponent(next)}`, 302)
+    }
     if (!config) return fail('google_not_configured')
     const code = c.req.query('code')
     const state = c.req.query('state')
@@ -206,9 +212,10 @@ export const authRoute = new Hono()
       email: claims.email.toLowerCase(),
       picture: typeof claims.picture === 'string' ? claims.picture : null,
     })
+    failedUserId = result.id
     if (result.error !== undefined) return fail(result.error)
     if (!result.id) return fail('google_failed')
-    await startSession(c, result.id)
+    await startSession(c, result.id, 'google')
     return c.redirect(next, 302)
   })
 
@@ -223,7 +230,7 @@ export const authRoute = new Hono()
     if (!user) return c.redirect(`/login?error=no_account&next=${encodeURIComponent(next)}`, 302)
     if (!user.isActive) return c.redirect(`/login?error=account_disabled&next=${encodeURIComponent(next)}`, 302)
     await exec('UPDATE hrms_users SET last_login_at = NOW() WHERE id = ?', [user.id])
-    await startSession(c, user.id)
+    await startSession(c, user.id, 'dev')
     return c.redirect(next, 302)
   })
 
@@ -247,12 +254,12 @@ export const authRoute = new Hono()
     const staffNo = await googleStaff(String(wanted))
     if (!staffNo) throw new AppError('That staff record is not active, so it has no staff portal access.', 422)
     await startStaffSession(c, staffNo, 'switch', me.id)
-    const name = await one<{ name: string }>(`SELECT TRIM(CONCAT_WS(' ', fname, lname)) AS name FROM staff WHERE staff_no = ?`, [staffNo])
-    audit(me, 'switch', 'staff', staffNo, `Switched access to the staff portal as ${properName(name?.name ?? '') || 'staff'} (${staffNo})`)
     return c.json({ ok: true, to: '/portal' })
   })
 
-  .post('/logout', (c) => {
+  .post('/logout', async (c) => {
+    const user = await sessionUser(c)
+    if (user) await loginAudit(c, { audience: 'admin', method: 'session', outcome: 'success', userId: user.id, logout: true })
     deleteCookie(c, SESSION_COOKIE, { path: '/' })
     return c.json({ ok: true })
   })
@@ -271,6 +278,18 @@ export const authRoute = new Hono()
       throw new AppError('Your current password is incorrect.', 422)
     }
     await exec('UPDATE hrms_users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), me.id])
-    audit(me, 'update', 'user', me.id, row?.passwordHash ? 'Changed own password' : 'Set a password')
+    // Sessions elsewhere (perhaps opened with the old password) end; this one carries on.
+    await endAllSessions(me.id)
+    await setSessionCookie(c, me.id)
+    audit(me, 'update', 'user', me.id, `${row?.passwordHash ? 'Changed own password' : 'Set a password'}; other sessions signed out`)
+    return c.json({ ok: true })
+  })
+
+  // Signs the account out on every device, this one included.
+  .post('/logout-everywhere', requireUser, async (c) => {
+    const me = c.get('user')
+    await endAllSessions(me.id)
+    await loginAudit(c, { audience: 'admin', method: 'session', outcome: 'success', userId: me.id, logout: true, reason: 'Signed out everywhere' })
+    deleteCookie(c, SESSION_COOKIE, { path: '/' })
     return c.json({ ok: true })
   })

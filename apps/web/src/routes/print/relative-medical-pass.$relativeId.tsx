@@ -31,13 +31,13 @@ function MedicalPass() {
         }
       `}</style>
       <div className="no-print mx-auto mb-6 flex max-w-xl items-center justify-between gap-3">
-        <Button asChild variant="ghost" size="sm"><Link to="/portal/profile"><ArrowLeft /> My profile</Link></Button>
+        <Button asChild variant="ghost" size="sm"><Link to="/portal/profile"><ArrowLeft /> HR Profile</Link></Button>
         <Button onClick={() => window.print()} disabled={!data || Boolean(error) || isLoading}><Printer /> Print / Save PDF</Button>
       </div>
       {isLoading && <p role="status" className="text-center text-sm">Preparing medical pass…</p>}
       {error && <p role="alert" className="mx-auto max-w-md rounded-xl bg-white p-5 text-center text-sm">{errorMessage(error)}</p>}
       {data && !error && (
-        <article className="medical-pass-card mx-auto overflow-hidden rounded-xl border border-primary/25 bg-white shadow-lg" aria-label="Relative medical pass">
+        <article className="medical-pass-card print-font mx-auto overflow-hidden rounded-xl border border-primary/25 bg-white shadow-lg" aria-label="Relative medical pass">
           <header className="flex items-center gap-3 bg-primary px-4 py-3 text-white">
             <img src="/ucc-crest-sm.png" alt="UCC crest" className="h-11 w-10 shrink-0 object-contain" />
             <div className="min-w-0 flex-1"><p className="text-[9px] font-semibold tracking-[0.16em] uppercase">University of Cape Coast</p><h1 className="text-base font-extrabold">University Hospital</h1></div>

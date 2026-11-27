@@ -59,9 +59,14 @@ function MyProfile() {
           </>
         }
         actions={
-          <Button onClick={() => setEditing(true)}>
-            <Pencil /> Update my details
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => window.open(`/print/staff/${p.staffNo}?from=portal`, '_blank')}>
+              <Printer /> Print my profile
+            </Button>
+            <Button onClick={() => setEditing(true)}>
+              <Pencil /> Update my details
+            </Button>
+          </>
         }
       />
 
@@ -153,7 +158,7 @@ function MyProfile() {
               { header: 'Alive status', cell: (r: R) => <Badge tone={relativeAliveStatus(r.alive) === 'Alive' ? 'success' : 'neutral'}>{relativeAliveStatus(r.alive)}</Badge> },
               { header: 'Next of kin', cell: (r: R) => (r.kin === '1' ? <Badge tone="brand">Next of kin</Badge> : '') },
               { header: '', align: 'right', cell: (r: R) => relativeAliveStatus(r.alive) === 'Alive' && r.code?.trim() ? (
-                <MedicalPassButton relativeId={r.id} />
+                <MedicalPassButton relativeId={r.id} name={properName([r.fname, r.mname, r.lname].filter(Boolean).join(' ')) ?? undefined} />
               ) : <Button size="sm" variant="outline" disabled title={relativeAliveStatus(r.alive) !== 'Alive' ? 'The relative must be recorded as alive.' : 'Ask HR to assign a relative code.'}><Printer /> Medical pass</Button> },
             ]}
           />

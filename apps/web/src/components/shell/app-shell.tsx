@@ -3,17 +3,25 @@
 // white content card with the top-right slot (alerts / notifications).
 import { useEffect, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Menu, X } from 'lucide-react'
+import { ChevronDown, Menu, X } from 'lucide-react'
 import { cn } from '@hrms/ui'
 
 export interface ShellNavItem {
-  to: string
+  /** The page it opens. A dropdown (with `children`) has none of its own. */
+  to?: string
   label: string
   icon: React.ComponentType<{ className?: string }>
   exact?: boolean
   /** A small count beside the label (e.g. pending approvals). */
   badge?: number | null
+  /** A dropdown: the item opens to show these links. */
+  children?: Array<{ to: string; label: string }>
+  /** Shown inside an open dropdown that has no links yet. */
+  emptyText?: string
 }
+
+const NAV_LINK =
+  'group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 [&.active]:bg-white [&.active]:font-semibold [&.active]:text-primary [&.active]:shadow-[0_1px_2px_rgb(15_23_42/0.06),0_0_0_1px_var(--border)]'
 
 export interface ShellNavGroup {
   heading: string
@@ -62,21 +70,21 @@ export function AppShell({
             <div key={group.heading} className="mb-3">
               <p className="eyebrow px-3 py-2">{group.heading}</p>
               <ul className="space-y-0.5">
-                {group.items.map((item) => (
-                  <li key={item.to}>
-                    <Link
-                      to={item.to}
-                      activeOptions={{ exact: item.exact ?? false }}
-                      className="group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 [&.active]:bg-white [&.active]:font-semibold [&.active]:text-primary [&.active]:shadow-[0_1px_2px_rgb(15_23_42/0.06),0_0_0_1px_var(--border)]"
-                    >
-                      <item.icon className="size-4 text-slate-400 group-[.active]:text-secondary-foreground" />
-                      <span className="flex-1 truncate">{item.label}</span>
-                      {item.badge ? (
-                        <span className="rounded-full bg-secondary-light px-1.5 font-mono text-[0.65rem] font-bold text-secondary-light-foreground">{item.badge}</span>
-                      ) : null}
-                    </Link>
-                  </li>
-                ))}
+                {group.items.map((item) =>
+                  item.children ? (
+                    <NavDropdown key={item.label} item={item} pathname={pathname} />
+                  ) : (
+                    <li key={item.to}>
+                      <Link to={item.to} activeOptions={{ exact: item.exact ?? false }} className={NAV_LINK}>
+                        <item.icon className="size-4 text-slate-400 group-[.active]:text-secondary-foreground" />
+                        <span className="flex-1 truncate">{item.label}</span>
+                        {item.badge ? (
+                          <span className="rounded-full bg-secondary-light px-1.5 font-mono text-[0.65rem] font-bold text-secondary-light-foreground">{item.badge}</span>
+                        ) : null}
+                      </Link>
+                    </li>
+                  ),
+                )}
               </ul>
             </div>
           ))}
@@ -127,10 +135,53 @@ export function AppShell({
               <div className="pointer-events-auto">{topRight}</div>
             </div>
           )}
-          <main className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col p-6 lg:pr-20 max-md:px-4">{children}</main>
+          {/* Left-aligned beside the sidebar (not centred), so wide screens don't open a gap
+              between the menu and the page; capped so lines and forms stay readable. */}
+          <main className="flex w-full max-w-screen-xl flex-1 flex-col p-6 lg:pr-20 lg:pl-10 max-md:px-4">{children}</main>
         </div>
       </div>
     </div>
+  )
+}
+
+/** A sidebar item that opens to show its links; open while one of them is the current page. */
+function NavDropdown({ item, pathname }: { item: ShellNavItem; pathname: string }) {
+  const links = item.children ?? []
+  const within = links.some((l) => pathname === l.to || pathname.startsWith(`${l.to}/`))
+  const [open, setOpen] = useState(within)
+  useEffect(() => {
+    if (within) setOpen(true)
+  }, [within])
+  const id = `nav-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls={id}
+        className={cn(NAV_LINK, 'w-full text-left', within && 'font-semibold text-slate-900')}
+      >
+        <item.icon className={cn('size-4 text-slate-400', within && 'text-secondary-foreground')} />
+        <span className="flex-1 truncate">{item.label}</span>
+        <ChevronDown className={cn('size-3.5 text-slate-400 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <ul id={id} className="mt-0.5 mb-1 ml-[1.15rem] space-y-0.5 border-l border-border pl-2.5">
+          {links.length ? (
+            links.map((l) => (
+              <li key={l.to}>
+                <Link to={l.to} className={cn(NAV_LINK, 'py-1.5 text-[0.8rem]')}>
+                  <span className="flex-1 truncate">{l.label}</span>
+                </Link>
+              </li>
+            ))
+          ) : (
+            <li className="px-3 py-1.5 text-xs text-muted-foreground">{item.emptyText ?? 'Nothing here yet.'}</li>
+          )}
+        </ul>
+      )}
+    </li>
   )
 }
 

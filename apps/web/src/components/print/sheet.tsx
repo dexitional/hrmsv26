@@ -14,6 +14,7 @@ export function PrintPage({
   backTo = '/admin',
   sheetClassName,
   sheetStyle,
+  toolbar,
   children,
 }: {
   title: string
@@ -28,6 +29,8 @@ export function PrintPage({
   /** Extra class and style for the sheet itself (e.g. a paper background). */
   sheetClassName?: string
   sheetStyle?: React.CSSProperties
+  /** Controls shown above the sheet on screen only (e.g. choosing a design). */
+  toolbar?: React.ReactNode
   children?: React.ReactNode
 }) {
   // On screens narrower than the A4 sheet, shrink the preview to fit
@@ -41,7 +44,7 @@ export function PrintPage({
     return () => window.removeEventListener('resize', fit)
   }, [landscape])
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-slate-200/70 pb-16 print:bg-white print:pb-0">
+    <div className="min-h-dvh overflow-x-hidden bg-slate-200/70 pb-16 print:min-h-0 print:bg-white print:pb-0">
       {landscape && <style>{'@page { size: A4 landscape; margin: 0; }'}</style>}
       <div className="no-print sticky top-0 z-10 mb-6 flex items-center justify-between gap-3 border-b bg-white/90 px-6 py-3 backdrop-blur">
         <button
@@ -61,6 +64,7 @@ export function PrintPage({
           <Printer className="size-4" /> Print / Save PDF
         </button>
       </div>
+      {toolbar && !loading && !error && <div className="no-print mx-auto mb-5 max-w-[210mm] px-3">{toolbar}</div>}
       {loading ? (
         <div className="flex justify-center py-24 text-muted-foreground">
           <Loader2 className="size-6 animate-spin" />
@@ -92,7 +96,7 @@ export function PrintPage({
                 {subtitle && <p className="mt-0.5 text-[10pt] italic">{subtitle}</p>}
               </div>
               {children}
-              <p className="mt-8 border-t border-dashed border-slate-400 pt-2 text-center font-sans text-[7.5pt] text-slate-500">
+              <p className="print-footer mt-8 border-t border-dashed border-slate-400 pt-2 text-center font-sans text-[7.5pt] text-slate-500">
                 Generated from the UCC HRMS on{' '}
                 {new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
               </p>

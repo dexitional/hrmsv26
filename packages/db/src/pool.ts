@@ -16,7 +16,17 @@ export function getPool(): mysql.Pool {
     globalForPool.__hrmsPool = mysql.createPool({
       uri,
       waitForConnections: true,
-      connectionLimit: 10,
+      // Per worker (PM2 runs two). DB_POOL_SIZE overrides; keep workers ×
+      // size well under MySQL's max_connections.
+      connectionLimit: Math.max(2, Number(process.env.DB_POOL_SIZE) || 10),
+      // Idle connections are closed after a minute (down to maxIdle kept
+      // warm) instead of being dropped silently by MySQL's wait_timeout or a
+      // firewall; keep-alive probes catch dead ones before a request does.
+      maxIdle: 4,
+      idleTimeout: 60_000,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10_000,
+      connectTimeout: 10_000,
       // DATE/DATETIME come back as plain strings (no timezone shifting), and
       // DECIMAL money columns as numbers rather than strings.
       dateStrings: true,

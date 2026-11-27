@@ -55,7 +55,7 @@ export const lookupsRoute = new Hono()
     return c.json(
       await rows(
         `SELECT ${BRIEF_COLUMNS} FROM staff s ${PLACEMENT}
-          WHERE ${isNumber ? 'CAST(s.staff_no AS CHAR) LIKE ?' : `${nameSql()} LIKE ?`}
+          WHERE COALESCE(s.flag_delete, 0) = 0 AND ${isNumber ? 'CAST(s.staff_no AS CHAR) LIKE ?' : `${nameSql()} LIKE ?`}
           ORDER BY s.staff_status = 'PERMANENT' DESC, s.staff_no LIMIT 20`,
         [isNumber ? `${q}%` : like(q)],
       ),

@@ -45,6 +45,8 @@
   --warning-light-foreground: #b45309;
   --info: #2563eb;
   --info-soft: #dbeafe;
+  /* Steel blue: a muted mid-blue between --info and navy (category tags). */
+  --blue-steel: #4682b4;
 
   --border: #e6e8ee;
   --border-strong: #d5d9e2;
@@ -103,6 +105,7 @@
   --color-warning-light-foreground: var(--warning-light-foreground);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-blue-steel: var(--blue-steel);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);

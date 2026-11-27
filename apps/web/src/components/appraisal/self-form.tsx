@@ -1,4 +1,5 @@
-// Form B: the staff member's self-appraisal (new or, before countersigning, edited).
+// Form A: the staff member's self-appraisal (new or, until the supervisor
+// countersigns it by completing Form B, edited).
 import { useNavigate } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'

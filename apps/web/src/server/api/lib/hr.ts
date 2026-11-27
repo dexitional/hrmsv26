@@ -67,7 +67,7 @@ export interface StaffBrief {
 }
 
 export function staffBrief(staffNo: number, conn?: PoolConnection) {
-  return one<StaffBrief>(`SELECT ${BRIEF_COLUMNS} FROM staff s ${PLACEMENT} WHERE s.staff_no = ?`, [staffNo], conn)
+  return one<StaffBrief>(`SELECT ${BRIEF_COLUMNS} FROM staff s ${PLACEMENT} WHERE s.staff_no = ? AND COALESCE(s.flag_delete, 0) = 0`, [staffNo], conn)
 }
 
 /** The staff member, or a 422 naming the staff number that was not found. */

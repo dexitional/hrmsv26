@@ -315,6 +315,12 @@ function StaffProfile() {
                       ['Confirmation date', date(s.confirmDate)],
                       ['Grade / notch', s.grade ? `${s.grade} · ${s.notch}` : null],
                       ['Exit', s.exitDate ? `${date(s.exitDate)}${s.exitRemark ? ` — ${s.exitRemark}` : ''}` : null],
+                      [
+                        'Record added',
+                        s.addedBy?.at
+                          ? `${dateTime(s.addedBy.at)}${s.addedBy.userName ? ` by ${s.addedBy.userName}` : s.addedBy.userId ? ` by account #${s.addedBy.userId}` : ''}`
+                          : null,
+                      ],
                     ]}
                   />
                 </CardBody>

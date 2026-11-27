@@ -29,7 +29,7 @@ import { AppError, notFound } from '../lib/errors'
 import { PLACEMENT, activeStaffSql, groupSql, nameSql } from '../lib/hr'
 import { normalizeEmail, normalizePhone, notify, notifyBulk } from '../lib/messaging'
 import type { BulkTally, MailAttachment } from '../lib/messaging'
-import { readStored } from '../lib/storage'
+import { readStored, sendStored } from '../lib/storage'
 import { circularEmail, circularSms } from '../lib/templates'
 import type { CircularContent } from '../lib/templates'
 import { validate } from '../lib/validate'
@@ -374,14 +374,13 @@ export const circularsRoute = new Hono()
     const expected = row?.attachment ? sign(id, row.attachment) : ''
     const valid = Boolean(row?.attachment) && row!.stage !== 'DRAFT' && sig.length === expected.length && timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
     if (!valid) throw new AppError('This circular is not available.', 404)
-    const stored = await readStored(row!.attachment!.replace('/api/files/', ''))
-    if (!stored) throw new AppError('This circular is not available.', 404)
-    return c.body(new Uint8Array(stored.data), 200, {
-      'content-type': stored.mime,
+    // Streamed: a circular sent to every staff member is opened by many at once.
+    const res = await sendStored(c, row!.attachment!.replace('/api/files/', ''), {
       'content-disposition': `inline; filename="${fileName(row!.attachmentName)}"`,
-      'x-content-type-options': 'nosniff',
       'cache-control': 'public, max-age=86400',
     })
+    if (!res) throw new AppError('This circular is not available.', 404)
+    return res
   })
   .get('/:id', requirePermission('circulars', 'view'), async (c) => {
     const id = parseId(c.req.param('id'))

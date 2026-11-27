@@ -17,9 +17,12 @@ import { properName } from '#/lib/text-case'
 import { DocLink } from './file-view'
 import { TYPE_LABELS } from './labels'
 import { Rich, SectionHeading, SubHeading, Surface } from './profile-blocks'
+import { StaffFormCard, hasStaffForm } from './staff-form-view'
 
 type R = Record<string, any>
 const JOURNEY = [0, 1, 2, 3, 4, 5, 6, 7]
+/** Senior and junior staff: submitted → head of department → Directorate of HR → decision. */
+const STAFF_JOURNEY = [0, 1, 4, 7]
 
 // Legacy publications can contain either an HTTP URL or a bare DOI.
 function publicationHref(value: string | null | undefined) {
@@ -48,6 +51,9 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
   const activities = (file.trail ?? []) as Array<R>
   const level = Number(file.promoStatus)
   const stage = Number(file.stageStatus)
+  const staffRoute = Boolean(file.staffRoute)
+  // A staff file HR moved through extra stages still shows where it is.
+  const journey = staffRoute ? [...new Set([...STAFF_JOURNEY, ...(level > 0 && level < 8 ? [level] : [])])].sort((a, b) => a - b) : JOURNEY
   const draft = level === 0
   const rejected = level === 8 || (level === 7 && stage === 2)
   const approved = level === 7 && !rejected
@@ -70,8 +76,8 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
       <section>
         <SectionHeading>Approval journey</SectionHeading>
         <Surface className="px-5 py-6">
-          <ol className="grid grid-cols-4 gap-y-6 sm:grid-cols-8">
-            {JOURNEY.map((l, i) => {
+          <ol className={cn('grid gap-y-6', staffRoute ? (journey.length > 4 ? 'grid-cols-5' : 'grid-cols-4') : 'grid-cols-4 sm:grid-cols-8')}>
+            {journey.map((l, i) => {
               const done = l < currentStep || (approved && l === 7)
               const here = currentStep === l
               const failedHere = rejected && here
@@ -85,7 +91,7 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
                     <span
                       className={cn(
                         'absolute top-4 right-1/2 h-0.5 w-full -translate-y-1/2',
-                        i === 4 && 'hidden sm:block',
+                        !staffRoute && i === 4 && 'hidden sm:block',
                         done || here ? 'bg-primary' : 'bg-slate-200',
                       )}
                       aria-hidden="true"
@@ -146,10 +152,10 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
         <SectionHeading>At a glance</SectionHeading>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            ['Present rank', form.presentRank || file.currentRank, form.prEdate ? `Since ${date(form.prEdate)}` : ''],
+            ['Present rank', properName(form.presentRank || file.currentRank), form.prEdate ? `Since ${date(form.prEdate)}` : ''],
             [
               'Applying for',
-              file.appliedRank,
+              properName(file.appliedRank),
               Number(file.type) === 0 ? properName(file.promoComments) : TYPE_LABELS[Number(file.type)],
             ],
             ['First appointed', date(file.firstAppointDate), serviceLength(file.firstAppointDate)],
@@ -185,6 +191,14 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
         </section>
       )}
 
+      {/* Senior and junior staff: Part I of their form, as submitted (Parts II and III are confidential to HR). */}
+      {staffRoute && hasStaffForm(form) && (
+        <section>
+          <SectionHeading>Your application form</SectionHeading>
+          <StaffFormCard details={form} applicant={{ fullName: file.fullName, staffNo: file.staffNo }} />
+        </section>
+      )}
+
       {/* Background: qualifications | processing journey */}
       <section>
         <SectionHeading>Background &amp; processing</SectionHeading>
@@ -192,9 +206,9 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
           <div className="space-y-3">
             <SubHeading icon={GraduationCap}>Education &amp; qualifications</SubHeading>
             {[
-              ['First degree(s)', form.firstDegreeDetails],
+              [staffRoute ? 'Educational qualifications' : 'First degree(s)', form.firstDegreeDetails],
               ['Postgraduate degree(s)', form.pgDegreeDetails],
-              ['Other qualifications', form.otherQualification],
+              [staffRoute ? 'Professional & other qualifications' : 'Other qualifications', form.otherQualification],
             ]
               .filter(([, html]) => html)
               .map(([label, html]) => (
@@ -265,18 +279,18 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
       {/* Teaching & duties */}
       {(form.teachingDutiesExperience || form.previousPostDuties) && (
         <section>
-          <SectionHeading>Teaching &amp; duties</SectionHeading>
+          <SectionHeading>{staffRoute ? 'Posts & duties' : 'Teaching & duties'}</SectionHeading>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
             {form.teachingDutiesExperience && (
               <figure className="min-w-0 border-l-[3px] border-primary pl-5">
                 <Rich html={form.teachingDutiesExperience} clampAt={800} />
-                <figcaption className="eyebrow mt-2">Teaching duties &amp; experience</figcaption>
+                <figcaption className="eyebrow mt-2">{staffRoute ? 'Posts held in this University' : 'Teaching duties & experience'}</figcaption>
               </figure>
             )}
             {form.previousPostDuties && (
               <figure className="min-w-0 border-l-[3px] border-secondary-strong pl-5">
                 <Rich html={form.previousPostDuties} clampAt={800} />
-                <figcaption className="eyebrow mt-2">Duties in previous post(s)</figcaption>
+                <figcaption className="eyebrow mt-2">{staffRoute ? 'Posts before joining the University' : 'Duties in previous post(s)'}</figcaption>
               </figure>
             )}
           </div>
@@ -290,12 +304,13 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
             aside={
               papers.length > 0 && (
                 <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                  {papers.length} paper{papers.length === 1 ? '' : 's'} listed
+                  {papers.length} {staffRoute ? 'document' : 'paper'}
+                  {papers.length === 1 ? '' : 's'} listed
                 </span>
               )
             }
           >
-            Publications
+            {staffRoute ? 'Supporting documents' : 'Publications'}
           </SectionHeading>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
             {form.newPublicationSubmitted && (
@@ -351,7 +366,7 @@ export function PromotionProfile({ file, docHref }: { file: R; docHref: (path: s
         <section>
           <SectionHeading>Engagements</SectionHeading>
           <Surface className="p-6">
-            <SubHeading icon={Mic}>Conferences, seminars &amp; workshops</SubHeading>
+            <SubHeading icon={Mic}>{staffRoute ? 'Training, courses & workshops' : 'Conferences, seminars & workshops'}</SubHeading>
             <Rich html={form.conferenceSeminarsEtc} />
           </Surface>
         </section>

@@ -696,7 +696,7 @@ export const leaveDecisionSchema = z
 
 // ---------------------------------------------------------------- Appraisals (legacy codes kept)
 
-/** Form A ratings, as the legacy rows store them. */
+/** Supervisor's appraisal (Form B) ratings, as the legacy rows store them. */
 export const APPRAISAL_RATINGS = { U: 'Unsatisfactory', S: 'Satisfactory', X: 'Successful', A: 'Above expectations', E: 'Exceptional' } as const
 /** Overall rating values, exactly as the legacy portal stored them. */
 export const OVERALL_RATINGS = ['Unsatisfactory', 'satisfactory', 'Successful', 'Above Expectations', 'Exceptional'] as const
@@ -705,7 +705,7 @@ export const REVIEW_PURPOSES = ['Annual Appraisal', 'Provisional Mid-Point', 'Sp
 const reviewYear = z.string().regex(/^20\d{2}$/, 'Choose the year under review')
 const confirmed = z.literal(true, { error: 'Tick to confirm' })
 
-/** Form B: the staff member's own self-appraisal. */
+/** Form A: the staff member's own self-appraisal (editable until the supervisor countersigns it). */
 export const selfAppraisalSchema = z.object({
   year: reviewYear,
   supervisorName: req(150, 'Name your supervisor'),
@@ -719,29 +719,45 @@ export const selfAppraisalSchema = z.object({
   confirm: confirmed,
 })
 
-/** Form A: completed by the supervisor for a staff member. */
-export const formASchema = z.object({
-  purpose: z.enum(REVIEW_PURPOSES, { error: 'Choose the purpose of the review' }),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.number().int().positive(),
-        rating: z.enum(['U', 'S', 'X', 'A', 'E']).nullable(),
-        example: opt(1000),
-      }),
-    )
-    .min(1)
-    .max(200),
-  currYearObj: opt(5000),
-  devNeeds: opt(5000),
-  overallSummary: req(5000, 'Write the overall summary'),
-  supRating: z.enum(OVERALL_RATINGS, { error: 'Choose the overall rating' }),
-  confirm: confirmed,
-})
+/** Form B: completed by the supervisor for a staff member (named formA for the legacy staff_appraisal table). */
+export const formASchema = z
+  .object({
+    purpose: z.enum(REVIEW_PURPOSES, { error: 'Choose the purpose of the review' }),
+    /** What a "Special" review is for. */
+    purposeNote: opt(255),
+    /** One rating and its supporting examples per competency of the category's form (lib/appraisal-forms.ts). */
+    ratings: z
+      .array(
+        z.object({
+          competency: z.number().int().min(1).max(12),
+          // NA: "where applicable" competencies that do not apply.
+          rating: z.enum(['U', 'S', 'X', 'A', 'E', 'NA']).nullable(),
+          example: opt(2000),
+        }),
+      )
+      .min(1)
+      .max(12),
+    currYearObj: opt(5000),
+    devNeeds: opt(5000),
+    overallSummary: req(5000, 'Write the overall summary'),
+    supRating: z.enum(OVERALL_RATINGS, { error: 'Choose the overall rating' }),
+    confirm: confirmed,
+  })
+  .superRefine((v, ctx) => {
+    if (v.purpose === 'Special' && !v.purposeNote) ctx.addIssue({ code: 'custom', path: ['purposeNote'], message: 'Say what the special review is for' })
+  })
 
-/** The staff member's comments and sign-off on Form A. */
+const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Pick a date and time')
+
+/** The appraisal process after Form B: the meeting (scheduled, then held) and next year's expectations meeting. */
+export const appraisalMeetingSchema = z.discriminatedUnion('step', [
+  z.object({ step: z.literal('schedule'), at: localDateTime, venue: opt(150) }),
+  z.object({ step: z.literal('held'), on: z.string().regex(ISO_DATE, 'Pick a date') }),
+  z.object({ step: z.literal('expectations'), at: localDateTime, venue: opt(150) }),
+])
+
+/** The staff member's comments and sign-off on the supervisor's Form B. */
 export const formASignSchema = z.object({ comments: opt(5000), confirm: confirmed })
-export const countersignSchema = z.object({ confirm: confirmed })
 
 // ---------------------------------------------------------------- Promotion applications (staff portal)
 
@@ -764,7 +780,15 @@ export const PROMOTION_DETAIL_FIELDS = [
   'newPublicationSubmitted',
   'professionalMembershipBodies',
   'otherRelevantInfo',
+  // Senior and junior staff form (Part I).
+  'highestQualification',
+  'lastDepartment',
+  'dutiesPerformed',
+  'justification',
 ] as const
+
+/** The senior and junior staff form is for promotion or upgrading. */
+export const STAFF_PROMOTION_KINDS = ['PROMOTION', 'UPGRADING'] as const
 
 const paperSchema = z.object({
   title: req(500, 'Give the paper’s title'),
@@ -777,7 +801,7 @@ export const promotionApplySchema = z
     /** 0 promotion · 1 contract renewal (legacy staff_promotion.type) */
     type: z.coerce.number().int().min(0).max(1),
     positionId: id('Choose the rank you are applying for'),
-    kind: z.preprocess(emptyToNull, z.enum(PROMOTION_KINDS).nullable()),
+    kind: z.preprocess(emptyToNull, z.enum([...PROMOTION_KINDS, ...STAFF_PROMOTION_KINDS]).nullable()),
     appLetter: opt(500),
     appCv: opt(500),
     papersFile: opt(500),
@@ -786,16 +810,20 @@ export const promotionApplySchema = z
     details: z.object(Object.fromEntries(PROMOTION_DETAIL_FIELDS.map((f) => [f, opt(60_000)])) as Record<(typeof PROMOTION_DETAIL_FIELDS)[number], ReturnType<typeof opt>>).partial().default({}),
     /** Senior members' promotion form: signature image and the date signed (legacy promotion_data). */
     signature: opt(500),
+    /** Senior and junior staff form: the applicant's declaration and consent, ticked in place of a signature. */
+    consent: z.boolean().default(false),
     subDate: optDate,
-    /** false saves a draft (senior members) */
+    /** false saves a draft */
     submit: z.boolean().default(true),
+    /** Senior members send papers; on the senior and junior staff form they are optional supporting documents (the server checks by category). */
+    papersRequired: z.boolean().default(true),
   })
   .superRefine((v, ctx) => {
     if (v.type === 0 && !v.kind) ctx.addIssue({ code: 'custom', path: ['kind'], message: 'Choose the type of promotion' })
     if (!v.submit) return
     if (!v.appCv) ctx.addIssue({ code: 'custom', path: ['appCv'], message: 'Upload your CV' })
     if (v.type === 1 && !v.appLetter && !v.papersFile) ctx.addIssue({ code: 'custom', path: ['appLetter'], message: 'Upload your application letter' })
-    if (v.type === 0 && !v.papersFile && v.papers.length === 0) ctx.addIssue({ code: 'custom', path: ['papers'], message: 'Add your papers' })
+    if (v.type === 0 && v.papersRequired && !v.papersFile && v.papers.length === 0) ctx.addIssue({ code: 'custom', path: ['papers'], message: 'Add your papers' })
   })
 
 /** Sending back what a level asked for. */
@@ -811,16 +839,29 @@ export const portalPromotionActionSchema = z
   .object({
     // reverse: back to the previous level (14); reverse_applicant: back to the previous level and the applicant (13).
     action: z.enum(['recommend', 'not_recommend', 'return', 'reverse', 'reverse_applicant']),
-    comment: req(2000, 'Write your comment'),
+    comment: opt(2000),
     returnWhat: z.coerce.number().int().optional(),
     document: opt(500),
+    /**
+     * Senior and junior staff: the head/supervisor's Part II (general
+     * assessment); recommend / not_recommend is Part III. The server requires it
+     * for those files, and a signed endorsement document for senior members'.
+     */
+    assessment: z
+      .object({
+        strengths: opt(4000),
+        weaknesses: opt(4000),
+        jobKnowledge: opt(4000),
+        interpersonal: opt(4000),
+        punctuality: opt(4000),
+      })
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if (v.action === 'return' && ![8, 9, 10, 11].includes(Number(v.returnWhat)))
       ctx.addIssue({ code: 'custom', path: ['returnWhat'], message: 'Choose what the applicant must send again' })
-    // As the old portal required: a recommendation either way comes with the signed endorsement (PDF).
-    if ((v.action === 'recommend' || v.action === 'not_recommend') && !v.document)
-      ctx.addIssue({ code: 'custom', path: ['document'], message: 'Upload the signed endorsement document (PDF)' })
+    // Every decision but a staff assessment comes with a comment for the trail.
+    if (!v.assessment && !v.comment) ctx.addIssue({ code: 'custom', path: ['comment'], message: 'Write your comment' })
   })
 
 // ---------------------------------------------------------------- Payslips

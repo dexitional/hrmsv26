@@ -1,13 +1,13 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardCheck, FilePenLine, PenLine } from 'lucide-react'
+import { ClipboardCheck, FilePenLine, PenLine, Printer } from 'lucide-react'
 import { api } from '#/lib/api-client'
 import { date } from '#/lib/format'
 import { Button } from '#/components/ui/button'
 import { Card, CardBody, CardHeader } from '#/components/ui/card'
 import { DataTable } from '#/components/admin/data-table'
 import { EmptyState, PageHeader } from '#/components/admin/page'
-import { FormAStatus, FormBStatus, OVERALL_LABELS } from '#/components/appraisal/shared'
+import { OVERALL_LABELS, SelfFormStatus, SupervisorFormStatus } from '#/components/appraisal/shared'
 
 export const Route = createFileRoute('/portal/appraisal/')({ component: MyAppraisal })
 
@@ -22,13 +22,13 @@ function MyAppraisal() {
       <PageHeader
         eyebrow="Staff services"
         title="Appraisal"
-        description="Your self-appraisal (Form B) and the appraisal your supervisor completes for you (Form A)."
+        description="Your self-appraisal (Form A), which you can edit until your supervisor countersigns it, and the appraisal your supervisor completes for you (Form B)."
         actions={
           data &&
           (thisYearB ? (
             <Button variant="outline" asChild>
               <Link to="/portal/appraisal/self/$id" params={{ id: String(thisYearB.id) }}>
-                <FilePenLine /> My {data.year} self-appraisal
+                <FilePenLine /> {Number(thisYearB.appStatus) < 2 ? 'Edit' : 'View'} my {data.year} self-appraisal
               </Link>
             </Button>
           ) : (
@@ -59,7 +59,7 @@ function MyAppraisal() {
 
       <div className="space-y-4">
         <Card>
-          <CardHeader title="Self-appraisals · Form B" description="You write it; your supervisor countersigns" />
+          <CardHeader title="Self-appraisals · Form A" description="You write it and can change it until your supervisor countersigns it, when they complete Form B" />
           <CardBody className="p-0">
             <DataTable
               loading={isLoading}
@@ -71,13 +71,14 @@ function MyAppraisal() {
                 { header: 'Year', cell: (r: R) => <span className="font-semibold">{r.year}</span> },
                 { header: 'Supervisor', cell: (r: R) => <span className="block max-w-64 truncate">{r.supervisorName}</span> },
                 { header: 'Submitted', cell: (r: R) => date(r.submittedAt) },
-                { header: 'Status', cell: (r: R) => <FormBStatus status={Number(r.appStatus)} /> },
+                { header: 'Status', cell: (r: R) => <SelfFormStatus status={Number(r.appStatus)} /> },
+                { header: '', align: 'right', cell: (r: R) => Number(r.appStatus) >= 2 && <PrintButton href={`/print/self-appraisal/${r.id}`} label={`Print the ${r.year} self-appraisal (Form A)`} /> },
               ]}
             />
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Appraisals · Form A" description="Your supervisor completes it; you comment and sign" />
+          <CardHeader title="Appraisals · Form B" description="Your supervisor completes it; you comment and sign" />
           <CardBody className="p-0">
             <DataTable
               loading={isLoading}
@@ -89,12 +90,22 @@ function MyAppraisal() {
                 { header: 'Year', cell: (r: R) => <span className="font-semibold">{r.year}</span> },
                 { header: 'Supervisor', cell: (r: R) => <span className="block max-w-64 truncate">{r.supervisorName}</span> },
                 { header: 'Overall rating', cell: (r: R) => OVERALL_LABELS[r.supRating] ?? r.supRating ?? '—' },
-                { header: 'Status', cell: (r: R) => <FormAStatus status={Number(r.status)} /> },
+                { header: 'Status', cell: (r: R) => <SupervisorFormStatus status={Number(r.status)} /> },
+                { header: '', align: 'right', cell: (r: R) => Number(r.status) >= 2 && <PrintButton href={`/print/appraisal/${r.year}`} label={`Print the ${r.year} appraisal (Form B)`} /> },
               ]}
             />
           </CardBody>
         </Card>
       </div>
     </>
+  )
+}
+
+/** Opens the printable form in a new tab (shown once the form is countersigned / signed by both). */
+function PrintButton({ href, label }: { href: string; label: string }) {
+  return (
+    <Button size="sm" variant="outline" title={label} aria-label={label} onClick={() => window.open(href, '_blank')}>
+      <Printer /> Print
+    </Button>
   )
 }

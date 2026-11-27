@@ -66,7 +66,7 @@ export function FormSection({
 
 export function FormActions({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-6 mt-2 flex items-center justify-end gap-2 border-t bg-white/85 px-6 py-4 backdrop-blur max-md:-mx-4 max-md:px-4">
+    <div className="sticky bottom-0 z-10 -mx-6 mt-2 flex items-center justify-end gap-2 border-t bg-white/85 px-6 py-4 backdrop-blur max-md:-mx-4 max-md:px-4 lg:-ml-10 lg:pl-10">
       {children}
     </div>
   )

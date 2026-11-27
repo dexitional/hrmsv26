@@ -5,7 +5,7 @@ import type { UserRole } from '@hrms/db'
 import { rolesWith } from '#/lib/permissions'
 import type { Access, Module } from '#/lib/permissions'
 import { SESSION_COOKIE } from '#/server/session'
-import { getSessionUser, readUserIdFromToken } from '#/server/session-core'
+import { sessionUserFromToken } from '#/server/session-core'
 import type { SessionUser } from '#/server/session-core'
 import { AppError } from './errors'
 
@@ -16,8 +16,7 @@ declare module 'hono' {
 }
 
 export async function sessionUser(c: Context): Promise<SessionUser | null> {
-  const id = await readUserIdFromToken(getCookie(c, SESSION_COOKIE))
-  return id ? getSessionUser(id) : null
+  return sessionUserFromToken(getCookie(c, SESSION_COOKIE))
 }
 
 export function requireRoles(allowed: ReadonlyArray<UserRole>) {

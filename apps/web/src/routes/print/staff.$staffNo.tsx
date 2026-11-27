@@ -1,7 +1,10 @@
 // The staff member's full profile as an A4 file copy: particulars with the
 // passport photo, then every sub-record HR keeps on them.
+// ?from=portal: the staff member printing their own profile from the staff
+// portal (their own record only, from /portal/profile; no disciplinary section).
 import { createFileRoute } from '@tanstack/react-router'
 import { useQueries } from '@tanstack/react-query'
+import { z } from 'zod'
 import { api, errorMessage } from '#/lib/api-client'
 import { addYears, date, genderLabel, num } from '#/lib/format'
 import { DOC_LABELS, ELEVATION_LABELS, GROUP_LABELS, LEAVE_STATUS_LABELS, MARITAL_LABELS, QUALIFICATION_LABELS, statusLabel } from '#/lib/labels'
@@ -10,6 +13,7 @@ import { PassportPhoto } from '#/components/print/photo'
 import { PrintPage, PrintSection, PrintTable } from '#/components/print/sheet'
 
 export const Route = createFileRoute('/print/staff/$staffNo')({
+  validateSearch: z.object({ from: z.enum(['portal']).optional() }),
   head: () => ({ meta: [{ title: 'Staff profile · UCC HRMS' }] }),
   component: PrintStaffProfile,
 })
@@ -46,23 +50,35 @@ function Pairs({ items }: { items: Array<[string, React.ReactNode]> }) {
 
 function PrintStaffProfile() {
   const { staffNo } = Route.useParams()
-  const [profile, relatives, banks, quals, disciplinary] = useQueries({
+  const portal = Route.useSearch().from === 'portal'
+  const admin = !portal
+  const [profile, adminRelatives, adminBanks, adminQuals, disciplinary] = useQueries({
     queries: [
-      { queryKey: ['staff', staffNo], queryFn: () => api.get<R>(`/staff/${staffNo}`) },
-      { queryKey: ['relatives', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/relatives`) },
-      { queryKey: ['banks', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/banks`) },
-      { queryKey: ['qualifications', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/qualifications`) },
-      { queryKey: ['disciplinary-history', staffNo], queryFn: () => api.get<{ records: Array<R> }>(`/disciplinary/history/${staffNo}`), retry: false },
+      // The portal profile carries the relatives, banks (masked) and qualifications with it.
+      { queryKey: ['print-staff', staffNo, portal], queryFn: () => api.get<R>(portal ? '/portal/profile' : `/staff/${staffNo}`) },
+      { queryKey: ['relatives', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/relatives`), enabled: admin },
+      { queryKey: ['banks', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/banks`), enabled: admin },
+      { queryKey: ['qualifications', staffNo], queryFn: () => api.get<Array<R>>(`/staff-records/${staffNo}/qualifications`), enabled: admin },
+      { queryKey: ['disciplinary-history', staffNo], queryFn: () => api.get<{ records: Array<R> }>(`/disciplinary/history/${staffNo}`), retry: false, enabled: admin },
     ],
   })
   const s = profile.data
-  const loading = profile.isLoading || relatives.isLoading || banks.isLoading || quals.isLoading
+  const relatives = { data: portal ? (s?.relatives as Array<R> | undefined) : adminRelatives.data }
+  const banks = { data: portal ? (s?.banks as Array<R> | undefined) : adminBanks.data }
+  const quals = { data: portal ? (s?.qualifications as Array<R> | undefined) : adminQuals.data }
+  const loading = profile.isLoading || (admin && (adminRelatives.isLoading || adminBanks.isLoading || adminQuals.isLoading))
   const leave = s?.leave as R | undefined
   const rels = (relatives.data ?? []).filter((r) => yes(r.active))
   const relName = (r: R) => properName([r.fname, r.mname, r.lname].filter(Boolean).join(' '))
 
   return (
-    <PrintPage title="Staff Profile" subtitle={s ? `${s.fullName} · Staff ${s.staffNo}` : undefined} loading={loading} error={profile.error ? errorMessage(profile.error) : null}>
+    <PrintPage
+      title="Staff Profile"
+      subtitle={s ? `${s.fullName} · Staff ${s.staffNo}` : undefined}
+      loading={loading}
+      error={profile.error ? errorMessage(profile.error) : null}
+      backTo={portal ? '/portal/profile' : '/admin'}
+    >
       {s && (
         <>
           {/* A. Particulars, with the photo */}
@@ -223,12 +239,17 @@ function PrintStaffProfile() {
             rows={(s.leaves as Array<R>).map((l) => [l.type, date(l.startDate), date(l.endDate), l.approvedDays, LEAVE_STATUS_LABELS[l.status] ?? l.status])}
           />
 
-          <PrintSection>Disciplinary record</PrintSection>
-          <PrintTable
-            empty="No disciplinary action on record."
-            head={['Date issued', 'Action', 'Reason']}
-            rows={(disciplinary.data?.records ?? []).map((d) => [date(d.issueDate), statusLabel(d.actionType ?? ''), d.reason])}
-          />
+          {/* HR's file copy only; staff print their disciplinary record from its own page. */}
+          {admin && (
+            <>
+              <PrintSection>Disciplinary record</PrintSection>
+              <PrintTable
+                empty="No disciplinary action on record."
+                head={['Date issued', 'Action', 'Reason']}
+                rows={(disciplinary.data?.records ?? []).map((d) => [date(d.issueDate), statusLabel(d.actionType ?? ''), d.reason])}
+              />
+            </>
+          )}
 
           <PrintSection>Documents on file</PrintSection>
           <PrintTable

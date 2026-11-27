@@ -431,7 +431,7 @@ export function WifiKnowledgeBase({ institutionalEmail }: { institutionalEmail?:
       {reset.dialog}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-xs text-slate-500">
-          <BookOpen className="size-3.5" aria-hidden="true" /> Support services <span aria-hidden="true">/</span>
+          <BookOpen className="size-3.5" aria-hidden="true" /> Tools &amp; Support <span aria-hidden="true">/</span>
           <span className="font-semibold text-primary">Knowledge base</span>
         </p>
       </div>

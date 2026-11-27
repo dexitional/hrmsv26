@@ -17,6 +17,7 @@
 //   CRUD /api/promotions/assessors
 import { Hono } from 'hono'
 import { APPLICATION_TYPES, PROMOTION_LEVELS } from '@hrms/db'
+import { loadAssessment, viaHodOnly } from '../lib/promotion'
 import { assessorSchema, effectPromotionSchema, promotionActionSchema, promotionApplicationSchema } from '#/lib/schemas'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
@@ -134,10 +135,16 @@ export const promotionsRoute = new Hono()
       assessorIds.length ? rows('SELECT * FROM assessors WHERE assessor_id IN (?)', [assessorIds]) : [],
     ])
     if (form) for (const key of FORM_HTML) form[key] = cleanHtml(form[key])
+    if (form) for (const key of ['dutiesPerformed', 'justification']) form[key] = cleanHtml(form[key])
+    const staffRoute = viaHodOnly(app.staffGroup || staff?.staffGroup)
     return c.json({
       ...app,
       typeLabel: APPLICATION_TYPES[app.type] ?? 'Promotion',
       levelLabel: PROMOTION_LEVELS[app.promoStatus] ?? `Level ${app.promoStatus}`,
+      // Senior and junior staff: head of department → Directorate of HR (no dean or provost).
+      staffRoute,
+      // Senior and junior staff: the head/supervisor's confidential Parts II and III.
+      staffAssessment: staffRoute ? await loadAssessment(id) : null,
       assessorIds,
       staff,
       form,

@@ -12,10 +12,9 @@ import { staffSchema } from '#/lib/schemas'
 import type { z } from 'zod'
 import { requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
-import { exec, insert, like, one, paging, rows, scalar, update } from '../lib/db'
+import { exec, insert, like, one, paging, rows, scalar, update, withTransaction } from '../lib/db'
 import { AppError, notFound } from '../lib/errors'
 import {
-  ACTIVE_IN,
   BRIEF_COLUMNS,
   PLACEMENT,
   ageBand,
@@ -26,18 +25,14 @@ import {
   syncPlacement,
 } from '../lib/hr'
 import { validate } from '../lib/validate'
+import { staffExitSchema } from '#/lib/staff-exit'
+import { saveStaffExit } from '../lib/staff-exit'
+import { STAFF_TAB_SQL as TAB_SQL } from '../lib/staff-tabs'
+import { clientIp } from '../lib/rate-limit'
+import { staffDeleteSchema } from '#/lib/staff-delete'
+import { deleteStaff } from '../lib/staff-delete'
 
 type StaffInput = z.infer<typeof staffSchema>
-
-// Contract staff: on a contract appointment, or serving a post-retirement contract.
-const CONTRACT_SQL = `(s.staff_status = 'CONTRACT' OR EXISTS (
-  SELECT 1 FROM postretire pr WHERE pr.staff_no = s.staff_no AND pr.active = '1' AND pr.end_post >= CURDATE()))`
-
-const TAB_SQL: Record<string, string> = {
-  active: `s.staff_status IN ${ACTIVE_IN} AND NOT ${CONTRACT_SQL}`,
-  contract: CONTRACT_SQL,
-  inactive: `(s.staff_status IS NULL OR s.staff_status NOT IN ${ACTIVE_IN}) AND NOT ${CONTRACT_SQL}`,
-}
 
 /** Staff-row columns from the form (placement is written separately). */
 function staffColumns(data: StaffInput) {
@@ -114,7 +109,7 @@ export async function loadStaffProfile(staffNo: number) {
               u.id AS cur_unit_id, u.long_name AS unit_name, j.id AS cur_job_id, j.title AS job_title,
               g.id AS cur_scale_id, g.grade, g.notch, COALESCE(cp.staff_group, s.staff_group) AS cur_staff_group,
               cp.apply_type AS current_type, cp.appoint_date AS current_since
-         FROM staff s ${PLACEMENT} WHERE s.staff_no = ?`,
+         FROM staff s ${PLACEMENT} WHERE s.staff_no = ? AND COALESCE(s.flag_delete, 0) = 0`,
       [staffNo],
     )
     if (!record) throw notFound('Staff member')
@@ -189,7 +184,7 @@ export const staffRoute = new Hono()
     const sort =
       q.sort === 'number' ? 's.staff_no DESC' : q.sort === 'age' ? 's.dob ASC' : `${plainNameSql()} ASC`
     const [data, total, counts] = await Promise.all([
-      rows(`SELECT ${BRIEF_COLUMNS} ${base} AND ${TAB_SQL[tab]} ORDER BY ${sort} LIMIT ? OFFSET ?`, [
+      rows(`SELECT ${BRIEF_COLUMNS}, s.exit_date, s.exit_remark ${base} AND ${TAB_SQL[tab]} ORDER BY ${sort} LIMIT ? OFFSET ?`, [
         ...params,
         limit,
         offset,
@@ -216,32 +211,87 @@ export const staffRoute = new Hono()
     c.json({ staffNo: Number(await scalar('SELECT COALESCE(MAX(staff_no), 0) + 1 FROM staff')) }),
   )
 
-  .get('/:staffNo', requirePermission('staff', 'view'), async (c) => c.json(await loadStaffProfile(Number(c.req.param('staffNo')))))
+  .get('/:staffNo', requirePermission('staff', 'view'), async (c) => {
+    const staffNo = Number(c.req.param('staffNo'))
+    const [profile, addedBy] = await Promise.all([
+      loadStaffProfile(staffNo),
+      // Who added the record and when (admin only; the portal profile leaves it out).
+      one<{ at: string | null; userId: number | null; userName: string | null }>(
+        `SELECT NULLIF(s.created_at, '0000-00-00 00:00:00') AS at, s.created_by AS user_id, u.full_name AS user_name
+           FROM staff s LEFT JOIN hrms_users u ON u.id = s.created_by WHERE s.staff_no = ?`,
+        [staffNo],
+      ),
+    ])
+    return c.json({ ...profile, addedBy })
+  })
 
+  .delete('/:staffNo', requirePermission('staff', 'manage'), validate('json', staffDeleteSchema), async (c) =>
+    c.json(await deleteStaff(Number(c.req.param('staffNo')), c.get('user'), c.req.valid('json'), clientIp(c))),
+  )
+
+  .post('/:staffNo/exit', requirePermission('staff', 'edit'), validate('json', staffExitSchema), async (c) =>
+    c.json(await saveStaffExit(Number(c.req.param('staffNo')), c.get('user'), c.req.valid('json'), clientIp(c))),
+  )
+
+  // The record, its appointment, documents and the audit entry (who added it,
+  // when, from where) are written together or not at all.
   .post('/', requirePermission('staff', 'edit'), validate('json', staffSchema), async (c) => {
     const data = c.req.valid('json')
-    let staffNo = data.staffNo
-    if (data.numbering === 'new') {
-      staffNo = Number(await scalar('SELECT COALESCE(MAX(staff_no), 0) + 1 FROM staff'))
-    } else if (await one('SELECT id FROM staff WHERE staff_no = ?', [staffNo])) {
-      throw new AppError(`Staff number ${staffNo} is already in use.`, 409)
-    }
-    await insert('staff', { ...staffColumns(data), staffNo, createdAt: new Date(), updatedAt: new Date() })
-    // Every staff member's job, grade and unit hang off an appointment record.
-    const promoId = await insert('promotion', {
-      staffNo,
-      jobId: data.jobId,
-      unitId: data.unitId,
-      scaleId: data.scaleId,
-      staffGroup: data.staffGroup,
-      appointDate: data.assumeDate ?? data.firstAppointDate,
-      probation: data.probation,
-      applyType: 'APPOINTMENT',
-      createdAt: new Date(),
+    const me = c.get('user')
+    const ip = clientIp(c).slice(0, 64)
+    const staffNo = await withTransaction(async (conn) => {
+      let staffNo = data.staffNo!
+      if (data.numbering === 'new') {
+        staffNo = Number(await scalar('SELECT COALESCE(MAX(staff_no), 0) + 1 FROM staff', [], conn))
+      } else if (await one('SELECT id FROM staff WHERE staff_no = ?', [staffNo], conn)) {
+        throw new AppError(`Staff number ${staffNo} is already in use.`, 409)
+      }
+      const now = new Date()
+      await insert('staff', { ...staffColumns(data), staffNo, createdBy: me.id, createdAt: now, updatedAt: now }, conn)
+      // Every staff member's job, grade and unit hang off an appointment record.
+      const promoId = await insert(
+        'promotion',
+        {
+          staffNo,
+          jobId: data.jobId,
+          unitId: data.unitId,
+          scaleId: data.scaleId,
+          staffGroup: data.staffGroup,
+          appointDate: data.assumeDate ?? data.firstAppointDate,
+          probation: data.probation,
+          applyType: 'APPOINTMENT',
+          createdAt: now,
+        },
+        conn,
+      )
+      await syncPlacement(staffNo, promoId, conn)
+      await saveDocs(staffNo, data.docs, conn)
+      const staffName = [data.fname, data.mname, data.lname].filter(Boolean).join(' ')
+      await exec(
+        `INSERT INTO hrms_audit_logs (user_id, action, entity, entity_id, summary, staff_no, outcome, details, ip)
+         VALUES (?, 'create', 'staff', ?, ?, ?, 'success', ?, ?)`,
+        [
+          me.id,
+          staffNo,
+          `Added staff ${staffNo} ${staffName}`.slice(0, 500),
+          staffNo,
+          JSON.stringify({
+            kind: 'staff_creation',
+            staffName,
+            numbering: data.numbering,
+            staffGroup: data.staffGroup ?? null,
+            unitId: data.unitId ?? null,
+            jobId: data.jobId ?? null,
+            scaleId: data.scaleId ?? null,
+            promoId,
+            addedBy: { id: me.id, name: me.fullName, email: me.email, role: me.role },
+          }),
+          ip,
+        ],
+        conn,
+      )
+      return staffNo
     })
-    await syncPlacement(staffNo!, promoId)
-    await saveDocs(staffNo!, data.docs)
-    audit(c.get('user'), 'create', 'staff', staffNo!, `Added staff ${staffNo} ${data.fname} ${data.lname}`)
     return c.json({ staffNo }, 201)
   })
 
@@ -249,7 +299,7 @@ export const staffRoute = new Hono()
     const staffNo = Number(c.req.param('staffNo'))
     const data = c.req.valid('json')
     const existing = await one<{ id: number; promoId: number | null }>(
-      'SELECT id, promo_id FROM staff WHERE staff_no = ?',
+      'SELECT id, promo_id FROM staff WHERE staff_no = ? AND COALESCE(flag_delete, 0) = 0',
       [staffNo],
     )
     if (!existing) throw notFound('Staff member')

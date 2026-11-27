@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link, Outlet, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Car, Inbox, ArrowLeftRight, Banknote, Bell, BookOpenCheck, CalendarDays, ChevronsUpDown, ClipboardCheck, FileStack, Gavel, GraduationCap, HeartHandshake, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Receipt, ShoppingCart, Target, TrendingUp, UserRound, Users, Wifi, Wrench } from 'lucide-react'
+import { Car, Inbox, ArrowLeftRight, Banknote, Bell, BookOpenCheck, CalendarDays, ChevronsUpDown, ClipboardCheck, FileStack, FileUser, FolderOpen, Gavel, GraduationCap, HeartHandshake, LayoutDashboard, LayoutGrid, LogOut, Megaphone, Receipt, ShoppingCart, Target, TrendingUp, UserRound, Users, Wifi, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@hrms/ui'
 import { getPortalSession } from '#/server/portal-session'
@@ -79,21 +79,32 @@ function PortalLayout() {
       items: [
         { to: '/portal', label: 'Overview', icon: LayoutDashboard, exact: true },
         { to: '/portal/inbox', label: 'Inbox', icon: Inbox, badge: unread },
-        { to: '/portal/profile', label: 'My profile', icon: UserRound },
-        { to: '/portal/circulars', label: 'Circulars', icon: Megaphone, badge: newCirculars },
+        { to: '/portal/profile', label: 'HR Profile', icon: UserRound },
         { to: '/portal/leave', label: 'Leave', icon: CalendarDays },
         { to: '/portal/appraisal', label: 'Appraisal', icon: ClipboardCheck },
         { to: '/portal/promotion', label: 'Promotion', icon: TrendingUp },
         { to: '/portal/study', label: 'Study leave', icon: BookOpenCheck },
+        { to: '/portal/circulars', label: 'Circulars', icon: Megaphone, badge: newCirculars },
         { to: '/portal/disciplinary', label: 'Disciplinary', icon: Gavel },
-        { to: '/portal/payslips', label: 'Payslips', icon: Banknote },
         { to: '/portal/vehicles', label: 'Vehicles', icon: Car },
+        // Application forms, added one at a time.
+        { label: 'Forms', icon: FolderOpen, children: [
+            { to: '/portal/forms/accommodation', label: 'Accommodation' },
+            { to: '/portal/forms/nominations', label: 'Award nomination' },
+          ], emptyText: 'Application forms will appear here.' },
+      ],
+    },
+    {
+      heading: 'Finance services',
+      items: [
+        { to: '/portal/payslips', label: 'Payslips', icon: Banknote },
         { to: '/portal/tax', label: 'GRA ETD', icon: Receipt },
       ],
     },
     {
-      heading: 'Support services',
+      heading: 'Tools & Support',
       items: [
+        { to: '/portal/cv', label: 'CV Writer', icon: FileUser },
         { to: '/portal/support/counselling', label: 'Counselling', icon: HeartHandshake },
         { to: '/portal/support/eduroam', label: 'Eduroam & Wi-Fi', icon: Wifi },
         { to: '/portal/support/it', label: 'Helpdesk & Support', icon: Wrench },
@@ -143,7 +154,7 @@ function PortalLayout() {
           </DropdownTrigger>
           <DropdownContent align="start" side="top" className="w-56">
             <DropdownItem onSelect={() => navigate({ to: '/portal/profile' })}>
-              <UserRound /> My profile
+              <UserRound /> HR Profile
             </DropdownItem>
             {staff.switchedBy && (
               <DropdownItem onSelect={() => void switchBack()}>

@@ -11,8 +11,6 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 10 // 10 hours
 export type { SessionUser } from './session-core'
 
 export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
-  const { readUserIdFromToken, getSessionUser } = await import('./session-core')
-  const id = await readUserIdFromToken(getCookie(SESSION_COOKIE))
-  if (!id) return null
-  return getSessionUser(id)
+  const { sessionUserFromToken } = await import('./session-core')
+  return sessionUserFromToken(getCookie(SESSION_COOKIE))
 })

@@ -30,6 +30,8 @@ export type Module =
   | 'servicedesk'
   | 'payslips'
   | 'vehicles'
+  | 'accommodation'
+  | 'awards'
   | 'notifications'
   | 'users'
   | 'audit'
@@ -66,6 +68,10 @@ const MATRIX: Record<Module, Partial<Record<UserRole, Access>>> = {
   payslips: { administrator: 'manage', hr_officer: 'edit' },
   // Staff vehicles, inspections and campus passes.
   vehicles: HR,
+  // Applications for University accommodation (bungalows and flats).
+  accommodation: HR,
+  // Staff Reward and Recognition: nominations and areas of award.
+  awards: HR,
   users: { administrator: 'manage', it_support: 'manage' },
   audit: { administrator: 'view', it_support: 'view', hr_officer: 'view' },
 }

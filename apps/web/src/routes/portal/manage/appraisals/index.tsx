@@ -7,7 +7,7 @@ import { Button } from '#/components/ui/button'
 import { DataTable, FilterSelect, SearchInput, Toolbar } from '#/components/admin/data-table'
 import { EmptyState, PageHeader, StaffCell } from '#/components/admin/page'
 import { StatCard } from '#/components/admin/charts'
-import { FormAStatus, FormBStatus } from '#/components/appraisal/shared'
+import { SelfFormStatus, SupervisorFormStatus } from '#/components/appraisal/shared'
 
 export const Route = createFileRoute('/portal/manage/appraisals/')({ component: AppraisalManager })
 
@@ -23,17 +23,17 @@ function AppraisalManager() {
   const rows = (data?.data ?? []).filter(
     (r) =>
       (!q || `${r.fullName} ${r.staffNo}`.toLowerCase().includes(q.toLowerCase())) &&
-      (show === '' || (show === 'countersign' && r.formB?.status === 1) || (show === 'form-a' && !r.formA) || (show === 'done' && r.formA?.status >= 2)),
+      (show === '' || (show === 'appraise' && r.formB?.status === 1) || (show === 'no-self' && !r.formB) || (show === 'done' && r.formA?.status >= 2)),
   )
   const open = (r: R) => navigate({ to: '/portal/manage/appraisals/$staffNo/$year', params: { staffNo: String(r.staffNo), year } })
   return (
     <>
-      <PageHeader eyebrow="Management services" title="Appraisal manager" description="Countersign your staff’s self-appraisals (Form B) and complete their appraisals (Form A)." />
+      <PageHeader eyebrow="Management services" title="Appraisal manager" description="Read your staff’s self-appraisals (Form A), then complete their appraisals (Form B). Completing Form B countersigns the self-appraisal." />
       {data && (
         <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3 [&>*]:min-w-0">
-          <StatCard accent icon={PenLine} label="To countersign" value={data.counts.toCountersign} sub="Self-appraisals waiting for you" />
-          <StatCard icon={ClipboardCheck} label="Form A completed" value={data.counts.formADone} sub={`for ${year}`} />
-          <StatCard icon={ClipboardCheck} label="Form A not started" value={data.counts.formAPending} sub={`for ${year}`} />
+          <StatCard accent icon={PenLine} label="To appraise" value={data.counts.toAppraise} sub="Self-appraisals waiting for your Form B" />
+          <StatCard icon={ClipboardCheck} label="Form B completed" value={data.counts.appraised} sub={`for ${year}`} />
+          <StatCard icon={ClipboardCheck} label="No self-appraisal yet" value={data.counts.selfPending} sub={`Form A not submitted for ${year}`} />
         </div>
       )}
       <Toolbar>
@@ -44,8 +44,8 @@ function AppraisalManager() {
           value={show}
           onChange={setShow}
           options={[
-            { value: 'countersign', label: 'Waiting for my countersignature' },
-            { value: 'form-a', label: 'Form A not started' },
+            { value: 'appraise', label: 'Waiting for my Form B' },
+            { value: 'no-self', label: 'Self-appraisal not submitted' },
             { value: 'done', label: 'Completed and signed' },
           ]}
         />
@@ -57,14 +57,14 @@ function AppraisalManager() {
         columns={[
           { header: 'Staff', cell: (r: R) => <StaffCell link={false} staffNo={r.staffNo} name={r.fullName} sub={r.jobTitle} /> },
           { header: 'Unit', cell: (r: R) => <span className="block max-w-48 truncate text-xs">{r.unitName}</span> },
-          { header: 'Self-appraisal (B)', cell: (r: R) => <FormBStatus status={r.formB?.status} /> },
-          { header: 'Appraisal (A)', cell: (r: R) => <FormAStatus status={r.formA?.status} /> },
+          { header: 'Self-appraisal (A)', cell: (r: R) => <SelfFormStatus status={r.formB?.status} /> },
+          { header: 'Appraisal (B)', cell: (r: R) => <SupervisorFormStatus status={r.formA?.status} /> },
           {
             header: '',
             align: 'right',
             cell: (r: R) => (
-              <Button size="sm" variant={r.formB?.status === 1 || !r.formA ? 'default' : 'outline'} onClick={() => open(r)}>
-                {r.formB?.status === 1 ? 'Countersign' : !r.formA ? 'Appraise' : 'Open'}
+              <Button size="sm" variant={r.formB?.status === 1 ? 'default' : 'outline'} onClick={() => open(r)}>
+                {r.formB?.status === 1 ? 'Appraise' : 'Open'}
               </Button>
             ),
           },

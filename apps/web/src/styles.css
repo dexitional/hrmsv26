@@ -179,12 +179,23 @@ body {
     background-image: radial-gradient(circle, rgb(255 255 255 / 0.1) 1px, transparent 1px);
     background-size: 22px 22px;
   }
+  /* Cover bands: concentric rings radiating from behind the crest (bottom right). */
+  .ring-pattern {
+    background-image: repeating-radial-gradient(circle at 92% 115%, transparent 0 22px, rgb(255 255 255 / 0.08) 22px 23px);
+    mask-image: radial-gradient(circle at 92% 115%, black 15%, transparent 62%);
+  }
+  /* Cover bands: a fine diagonal weave, kente-like, fading in from the left. */
+  .weave-pattern {
+    background-image:
+      repeating-linear-gradient(45deg, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 12px),
+      repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.04) 0 1px, transparent 1px 12px);
+    mask-image: linear-gradient(90deg, black 0%, transparent 48%);
+  }
 }
 
 /* ------------------------------------------------------------- Printouts */
 
 .print-sheet {
-  font-family: 'Times New Roman', Times, serif;
   color: #000;
   background: #fff;
   width: 210mm;
@@ -219,9 +230,35 @@ body {
   size: A4;
   margin: 0;
 }
+/* Printouts run on the named page "hrms-sheet", whose margins repeat on every
+   printed page, so a page that follows a break starts below the top edge (the
+   sheet's own padding would only space the first page's top and the last
+   page's foot). The name goes on the whole body: a change of page name between
+   elements forces a page break (a blank last page for the toaster after the
+   sheet). Single-page forms with their own fitting opt out (GRA form); the
+   payslip has no .print-sheet and keeps the default page. */
+body:has(.print-sheet) {
+  page: hrms-sheet;
+}
+body:has(.gra-form) {
+  page: auto;
+}
+@page hrms-sheet {
+  margin: 12mm 0 14mm;
+}
 .print-sheet.print-landscape {
   width: 297mm;
   min-height: 210mm;
+}
+/* Every printout is set in Arial Narrow (payslips keep their own layout and
+   font: they print through .payslip-print-root, not here). It overrides the
+   app's sans and mono utilities inside the sheet. Arial Narrow ships with macOS
+   and Microsoft Office; the rest are the closest condensed faces, then Arial. */
+.print-sheet,
+.print-sheet *,
+.print-font,
+.print-font * {
+  font-family: 'Arial Narrow', 'Arial Nova Cond', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', Arial, Helvetica, sans-serif !important;
 }
 
 @media print {
@@ -236,11 +273,25 @@ body {
     width: auto;
     min-height: auto;
     margin: 0;
-    padding: 12mm 15mm 16mm;
+    /* Top and bottom space comes from the page margins (@page hrms-sheet). */
+    padding: 0 15mm;
     box-shadow: none !important;
+  }
+  /* The on-screen A4 preview size must not outgrow the printable area (a blank last page). */
+  .print-sheet.print-landscape {
+    width: auto;
+    min-height: auto;
   }
   .print-avoid-break {
     break-inside: avoid;
+  }
+  /* A section heading never ends a page on its own, and the "Generated from"
+     footer never takes a page to itself. */
+  .print-sheet h2 {
+    break-after: avoid;
+  }
+  .print-sheet .print-footer {
+    break-before: avoid;
   }
   .print-break-before {
     break-before: page;

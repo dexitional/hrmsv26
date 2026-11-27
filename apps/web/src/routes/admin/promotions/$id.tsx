@@ -45,11 +45,14 @@ import type { Action } from '#/components/promotions/action-dialog'
 import { legacyFile } from '#/components/promotions/form-sections'
 import { LevelBadge } from '#/components/promotions/level-badge'
 import { Rich, SectionHeading, SubHeading, Surface } from '#/components/promotion/profile-blocks'
+import { AssessmentCard, StaffFormCard, hasStaffForm } from '#/components/promotion/staff-form-view'
 
 export const Route = createFileRoute('/admin/promotions/$id')({ component: ApplicationPage })
 
 type R = Record<string, any>
 const JOURNEY = [0, 1, 2, 3, 4, 5, 6, 7]
+/** Senior and junior staff: submitted → head of department → Directorate of HR → decision. */
+const STAFF_JOURNEY = [0, 1, 4, 7]
 
 // ---------------------------------------------------------------- Building blocks
 
@@ -112,6 +115,9 @@ function ApplicationPage() {
   const closed = level === 8 || Boolean(a.effectedPromoId)
   const form = (a.form ?? {}) as R
   const staff = (a.staff ?? {}) as R
+  const staffRoute = Boolean(a.staffRoute)
+  // A staff file HR moves through extra stages (assessors, board) still shows where it is.
+  const journey = staffRoute ? [...new Set([...STAFF_JOURNEY, ...(level > 0 && level < 8 ? [level] : [])])].sort((x, y) => x - y) : JOURNEY
   const papers = (a.papers as Array<R>).filter((p) => p.title?.trim())
   const activities = a.activities as Array<R>
   const lastActivity = activities.at(-1)?.activityDate ?? a.updatedAt ?? a.submittedAt
@@ -131,12 +137,12 @@ function ApplicationPage() {
   ]
 
   return (
-    <div className="-mx-6 -mt-6 max-md:-mx-4 lg:-mr-20">
+    <div className="-mx-6 -mt-6 max-md:-mx-4 lg:-mr-20 lg:-ml-10">
       <PdfViewer url={pdf?.url ?? null} title={pdf?.title ?? ''} onClose={() => setPdf(null)} />
       <ActionDialog app={a} action={action} onClose={() => setAction(null)} />
 
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 border-b border-border bg-slate-50/70 px-6 py-3 text-sm max-md:px-4 lg:pr-20" aria-label="Breadcrumb">
+      <nav className="flex items-center gap-2 border-b border-border bg-slate-50/70 px-6 py-3 text-sm max-md:px-4 lg:pr-20 lg:pl-10" aria-label="Breadcrumb">
         <Link to="/admin" className="flex items-center gap-1.5 text-muted-foreground hover:text-primary">
           <Home className="size-3.5" /> Dashboard
         </Link>
@@ -150,23 +156,54 @@ function ApplicationPage() {
 
       {/* Cover band */}
       <section>
-        <div className="profile-cover relative h-40 overflow-hidden sm:h-52">
-          <div className="dot-grid absolute inset-0 opacity-40" aria-hidden="true" />
-          <TrendingUp className="absolute -right-6 -bottom-10 size-56 text-white/10" aria-hidden="true" />
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-10 bg-[url('/adinkra.png')] bg-[length:auto_40px] bg-bottom-left bg-repeat-x opacity-20 brightness-0 invert"
-          />
-          <div className="absolute top-4 right-6 flex flex-wrap justify-end gap-2 max-md:right-4 lg:right-24">
-            <span className="glass-pill rounded-full px-3 py-1 text-xs font-semibold">{a.typeLabel} application</span>
-            {a.type === 0 && a.promoComments && (
-              <span className="glass-pill rounded-full px-3 py-1 text-xs font-semibold capitalize">{a.promoComments.toLowerCase()}</span>
-            )}
+        <div className="mt-4 px-6 max-md:px-4 lg:pr-26 lg:pl-10">
+          <div className="profile-cover relative h-36 overflow-hidden rounded-2xl sm:h-44 sm:rounded-3xl">
+            <div className="dot-grid absolute inset-0 opacity-40" aria-hidden="true" />
+            <div className="weave-pattern absolute inset-0" aria-hidden="true" />
+            <div className="ring-pattern absolute inset-0" aria-hidden="true" />
+            {/* Gold accent along the top edge. */}
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400/0 via-amber-300/60 to-rose-300/0" aria-hidden="true" />
+            {/* A few Gye Nyame symbols, scattered and faint. */}
+            {(
+              [
+                'top-5 left-[16%] size-9 rotate-12',
+                'top-14 left-[34%] size-6 -rotate-6',
+                'top-4 left-[52%] size-7 rotate-[24deg] max-sm:hidden',
+                'bottom-12 left-[44%] size-10 -rotate-12 max-sm:hidden',
+                'top-16 left-[66%] size-5 rotate-45 max-md:hidden',
+              ] as const
+            ).map((pos) => (
+              <img
+                key={pos}
+                src="/adinkra-bullet.png"
+                alt=""
+                aria-hidden="true"
+                className={cn('pointer-events-none absolute opacity-[0.12] brightness-0 invert select-none', pos)}
+              />
+            ))}
+            {/* The UCC crest, large and faint, as on the sign-in page. */}
+            <img
+              src="/ucc-crest.png"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-4 -bottom-12 h-60 w-auto opacity-[0.13] mix-blend-luminosity select-none sm:h-72"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-10 bg-[url('/adinkra.png')] bg-[length:auto_40px] bg-bottom-left bg-repeat-x opacity-20 brightness-0 invert"
+            />
+            <div className="absolute top-4 right-4 flex flex-wrap justify-end gap-2 sm:right-5">
+              <span className="glass-pill rounded-full px-3 py-1 text-xs font-semibold">{a.typeLabel} application</span>
+              {a.type === 0 && a.promoComments && (
+                <span className="glass-pill rounded-full px-3 py-1 text-xs font-semibold capitalize">{a.promoComments.toLowerCase()}</span>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="px-6 max-md:px-4 lg:pr-26">
-          <div className="rise-1 -mt-20 sm:-mt-28">
+        <div className="px-6 max-md:px-4 lg:pr-26 lg:pl-10">
+          {/* Inset from the cover's rounded corner. */}
+          <div className="rise-1 -mt-20 pl-4 sm:-mt-28 sm:pl-6">
             <div className="relative inline-block">
               <Portrait name={a.fullName ?? 'Applicant'} staffNo={a.staffNo} />
               <span className="absolute -right-3 -bottom-2 flex items-center gap-1.5 rounded-full border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm">
@@ -220,7 +257,7 @@ function ApplicationPage() {
       </section>
 
       {/* Stats & actions bar */}
-      <div className="mt-6 px-6 max-md:px-4 lg:pr-26">
+      <div className="mt-6 px-6 max-md:px-4 lg:pr-26 lg:pl-10">
         <Surface className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3">
           <Stat value={date(a.submittedAt)} label="submitted" />
           {daysInProcess !== null && <Stat value={daysInProcess} label={`day${daysInProcess === 1 ? '' : 's'} in process`} />}
@@ -256,15 +293,15 @@ function ApplicationPage() {
         </Surface>
       </div>
 
-      <div className="space-y-10 px-6 pt-10 pb-6 max-md:px-4 lg:pr-26">
+      <div className="space-y-10 px-6 pt-10 pb-6 max-md:px-4 lg:pr-26 lg:pl-10">
         {/* Approval journey */}
         <section>
           <SectionHeading aside={a.hrStepLabel && <span className="text-xs font-semibold whitespace-nowrap text-muted-foreground">HR step {a.hrStep} · {a.hrStepLabel.toLowerCase()}</span>}>
             Approval journey
           </SectionHeading>
           <Surface className="px-5 py-6">
-            <ol className="grid grid-cols-4 gap-y-6 sm:grid-cols-8">
-              {JOURNEY.map((l, i) => {
+            <ol className={cn('grid gap-y-6', staffRoute ? (journey.length > 4 ? 'grid-cols-5' : 'grid-cols-4') : 'grid-cols-4 sm:grid-cols-8')}>
+              {journey.map((l, i) => {
                 const done = level > l && level !== 8
                 const here = level === l
                 const failedHere = level === 8 && l === stoppedAt
@@ -290,7 +327,7 @@ function ApplicationPage() {
                               : 'border-slate-200 bg-white text-slate-400',
                       )}
                     >
-                      {failedHere ? <X className="size-4" /> : done || (here && l === 7) ? <Check className="size-4" /> : l + 1}
+                      {failedHere ? <X className="size-4" /> : done || (here && l === 7) ? <Check className="size-4" /> : i + 1}
                     </span>
                     <span className={cn('mt-2 px-1 text-[0.7rem] leading-tight', done || here ? 'font-semibold text-slate-800' : 'text-muted-foreground')}>
                       {PROMOTION_LEVELS[l]}
@@ -321,6 +358,21 @@ function ApplicationPage() {
             </div>
           </Surface>
         </section>
+
+        {/* Senior and junior staff: their form's Part I, and the head/supervisor's confidential Parts II and III. */}
+        {staffRoute && (hasStaffForm(form) || a.staffAssessment) && (
+          <section>
+            <SectionHeading>Promotion/upgrading form (junior &amp; senior staff)</SectionHeading>
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+              {hasStaffForm(form) && <StaffFormCard details={form} applicant={{ fullName: a.fullName, staffNo: a.staffNo }} />}
+              {a.staffAssessment ? (
+                <AssessmentCard assessment={a.staffAssessment} />
+              ) : (
+                <Surface className="p-6 text-sm text-muted-foreground">Parts II and III: the head/supervisor has not assessed the applicant yet.</Surface>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Summary */}
         <section>
@@ -365,9 +417,9 @@ function ApplicationPage() {
             <div className="space-y-3">
               <SubHeading icon={GraduationCap}>Education &amp; qualifications</SubHeading>
               {[
-                ['First degree(s)', form.firstDegreeDetails],
+                [staffRoute ? 'Educational qualifications' : 'First degree(s)', form.firstDegreeDetails],
                 ['Postgraduate degree(s)', form.pgDegreeDetails],
-                ['Other qualifications', form.otherQualification],
+                [staffRoute ? 'Professional & other qualifications' : 'Other qualifications', form.otherQualification],
               ]
                 .filter(([, html]) => html)
                 .map(([label, html]) => (
@@ -376,7 +428,7 @@ function ApplicationPage() {
                     <Rich html={html} clampAt={900} />
                   </Surface>
                 ))}
-              {!form.firstDegreeDetails && !form.pgDegreeDetails && (
+              {!form.firstDegreeDetails && !form.pgDegreeDetails && !form.otherQualification && (
                 <Surface className="p-4 text-sm text-muted-foreground">No online application form for this application.</Surface>
               )}
             </div>
@@ -415,18 +467,18 @@ function ApplicationPage() {
         {/* Teaching & duties */}
         {(form.teachingDutiesExperience || form.previousPostDuties) && (
           <section>
-            <SectionHeading>Teaching &amp; duties</SectionHeading>
+            <SectionHeading>{staffRoute ? 'Posts & duties' : 'Teaching & duties'}</SectionHeading>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
               {form.teachingDutiesExperience && (
                 <figure className="min-w-0 border-l-[3px] border-primary pl-5">
                   <Rich html={form.teachingDutiesExperience} clampAt={800} />
-                  <figcaption className="eyebrow mt-2">Teaching duties &amp; experience</figcaption>
+                  <figcaption className="eyebrow mt-2">{staffRoute ? 'Posts held in this University' : 'Teaching duties & experience'}</figcaption>
                 </figure>
               )}
               {form.previousPostDuties && (
                 <figure className="min-w-0 border-l-[3px] border-secondary-strong pl-5">
                   <Rich html={form.previousPostDuties} clampAt={800} />
-                  <figcaption className="eyebrow mt-2">Duties in previous post(s)</figcaption>
+                  <figcaption className="eyebrow mt-2">{staffRoute ? 'Posts before joining the University' : 'Duties in previous post(s)'}</figcaption>
                 </figure>
               )}
             </div>
@@ -436,8 +488,8 @@ function ApplicationPage() {
         {/* Publications */}
         {(form.publicationsForPreviousPromotion || form.newPublicationSubmitted || papers.length > 0) && (
           <section>
-            <SectionHeading aside={papers.length > 0 && <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{papers.length} paper{papers.length === 1 ? '' : 's'} uploaded</span>}>
-              Publications
+            <SectionHeading aside={papers.length > 0 && <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{papers.length} {staffRoute ? 'document' : 'paper'}{papers.length === 1 ? '' : 's'} uploaded</span>}>
+              {staffRoute ? 'Supporting documents' : 'Publications'}
             </SectionHeading>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
               {form.newPublicationSubmitted && (
@@ -478,7 +530,7 @@ function ApplicationPage() {
           <section>
             <SectionHeading>Engagements</SectionHeading>
             <Surface className="p-6">
-              <SubHeading icon={Mic}>Conferences, seminars &amp; workshops</SubHeading>
+              <SubHeading icon={Mic}>{staffRoute ? 'Training, courses & workshops' : 'Conferences, seminars & workshops'}</SubHeading>
               <Rich html={form.conferenceSeminarsEtc} />
             </Surface>
           </section>

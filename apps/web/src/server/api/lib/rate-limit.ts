@@ -6,13 +6,23 @@ import { AppError } from './errors'
 // scripted abuse of a single server.
 const hits = new Map<string, { count: number; resetAt: number }>()
 
-export function clientIp(c: Context) {
-  return (
-    c.req.header('cf-connecting-ip') ??
-    c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
-    c.req.header('x-real-ip') ??
-    'local'
-  )
+/**
+ * The visitor's IP, for rate limits, lock-outs and the audit trail. Only
+ * headers our own proxy sets are trusted: nginx overwrites X-Real-IP with the
+ * connecting address and appends that address to X-Forwarded-For, so the
+ * first X-Forwarded-For entry and CF-Connecting-IP are whatever the client
+ * typed. Set TRUST_CLOUDFLARE=true only when nginx accepts connections from
+ * Cloudflare alone (otherwise anyone can send that header).
+ */
+export function clientIp(c: Context): string {
+  if (process.env.TRUST_CLOUDFLARE === 'true') {
+    const cf = c.req.header('cf-connecting-ip')?.trim()
+    if (cf) return cf.slice(0, 64)
+  }
+  const real = c.req.header('x-real-ip')?.trim()
+  if (real) return real.slice(0, 64)
+  const last = c.req.header('x-forwarded-for')?.split(',').pop()?.trim()
+  return (last || 'local').slice(0, 64)
 }
 
 export function rateLimit(name: string, max: number, windowSeconds: number, identity?: (c: Context) => string) {

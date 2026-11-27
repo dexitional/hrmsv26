@@ -50,6 +50,8 @@ const STATUS_TONE: Record<string, 'success' | 'brand' | 'danger' | 'neutral' | '
 const SUMMARY_LABELS: Record<string, string> = {
   leave_ended: 'leaves ended',
   leave_ended_quietly: 'old leaves closed quietly',
+  leave_locks_released: 'leave locks released',
+  leave_flags_released: 'on-leave / relieving statuses cleared',
   leave_reminders: 'leave reminders',
   birthdays: 'birthdays',
   nss_completed: 'NSS completed',

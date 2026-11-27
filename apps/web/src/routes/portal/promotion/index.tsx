@@ -22,7 +22,11 @@ function MyPromotion() {
       <PageHeader
         eyebrow="Staff services"
         title="Promotion"
-        description="Apply for promotion or contract renewal, and follow your application through your head, dean, provost and HR."
+        description={
+          data?.staffRoute
+            ? 'Apply for promotion and follow your application through your head of department and the Directorate of Human Resource.'
+            : 'Apply for promotion or contract renewal, and follow your application through your head, dean, provost and HR.'
+        }
         actions={
           data && (
             <>
@@ -64,7 +68,7 @@ function MyPromotion() {
                 action={<StateBadge state={a.state} />}
               />
               <CardBody className="space-y-4">
-                {Number(a.promoStatus) > 0 && <Stepper level={Number(a.promoStatus)} stage={Number(a.stageStatus)} />}
+                {Number(a.promoStatus) > 0 && <Stepper level={Number(a.promoStatus)} stage={Number(a.stageStatus)} staffRoute={Boolean(a.staffRoute)} />}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant={a.state.withApplicant ? 'default' : 'outline'} asChild>
                     <Link to="/portal/promotion/$id" params={{ id: String(a.id) }}>

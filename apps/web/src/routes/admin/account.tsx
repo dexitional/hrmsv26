@@ -2,7 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { z } from 'zod'
-import { KeyRound, Loader2 } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
+import { KeyRound, Loader2, LogOut } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '#/lib/api-client'
 import { ROLE_LABELS } from '#/lib/labels'
 import { changePasswordSchema } from '#/lib/schemas'
@@ -30,6 +32,11 @@ function AccountPage() {
     invalidate: ['session'],
     success: user.hasPassword ? 'Password changed' : 'Password set',
     onDone: () => reset({ currentPassword: '', newPassword: '', confirmPassword: '' }),
+  })
+  const signOutAll = useMutation({
+    mutationFn: () => api.post('/auth/logout-everywhere'),
+    onSuccess: () => window.location.assign('/login'),
+    onError: (err) => toast.error((err as Error).message),
   })
   return (
     <>
@@ -71,7 +78,25 @@ function AccountPage() {
               <Button type="submit" disabled={save.isPending}>
                 {save.isPending ? <Loader2 className="animate-spin" /> : <KeyRound />} Save password
               </Button>
+              <p className="text-xs text-muted-foreground">Saving a new password signs you out on your other devices.</p>
             </form>
+          </CardBody>
+        </Card>
+        <Card className="md:col-span-2">
+          <CardHeader
+            title="Sign out everywhere"
+            description="Ends your sessions on every computer and phone, this one included. Use it if you signed in on a shared computer or think someone else has access."
+          />
+          <CardBody>
+            <Button
+              variant="outline"
+              disabled={signOutAll.isPending}
+              onClick={() => {
+                if (window.confirm('Sign out on every device, including this one?')) signOutAll.mutate()
+              }}
+            >
+              {signOutAll.isPending ? <Loader2 className="animate-spin" /> : <LogOut />} Sign out everywhere
+            </Button>
           </CardBody>
         </Card>
       </div>

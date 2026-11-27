@@ -32,6 +32,7 @@ import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AdminVehiclesRouteImport } from './routes/admin/vehicles'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
+import { Route as PortalCvRouteImport } from './routes/portal/cv'
 import { Route as PortalDisciplinaryRouteImport } from './routes/portal/disciplinary'
 import { Route as PortalInboxRouteImport } from './routes/portal/inbox'
 import { Route as PortalLeaveRouteImport } from './routes/portal/leave'
@@ -42,8 +43,13 @@ import { Route as PortalStudyRouteImport } from './routes/portal/study'
 import { Route as PortalTaxRouteImport } from './routes/portal/tax'
 import { Route as PortalVehiclesRouteImport } from './routes/portal/vehicles'
 import { Route as PortalLoginRouteImport } from './routes/portal_.login'
+import { Route as PrintCvRouteImport } from './routes/print/cv'
 import { Route as PrintTeamRouteImport } from './routes/print/team'
 import { Route as PrintUnitsRouteImport } from './routes/print/units'
+import { Route as AdminAccommodationIndexRouteImport } from './routes/admin/accommodation/index'
+import { Route as AdminAccommodationIdRouteImport } from './routes/admin/accommodation/$id'
+import { Route as AdminAwardsIndexRouteImport } from './routes/admin/awards/index'
+import { Route as AdminAwardsIdRouteImport } from './routes/admin/awards/$id'
 import { Route as AdminCircularsIndexRouteImport } from './routes/admin/circulars/index'
 import { Route as AdminCircularsNewRouteImport } from './routes/admin/circulars/new'
 import { Route as AdminNssIndexRouteImport } from './routes/admin/nss/index'
@@ -54,7 +60,6 @@ import { Route as AdminStaffIndexRouteImport } from './routes/admin/staff/index'
 import { Route as AdminStaffNewRouteImport } from './routes/admin/staff/new'
 import { Route as AdminStudyIndexRouteImport } from './routes/admin/study/index'
 import { Route as PortalAppraisalIndexRouteImport } from './routes/portal/appraisal/index'
-import { Route as PortalAppraisalSelfRouteImport } from './routes/portal/appraisal/self'
 import { Route as PortalCircularsIndexRouteImport } from './routes/portal/circulars/index'
 import { Route as PortalCircularsIdRouteImport } from './routes/portal/circulars/$id'
 import { Route as PortalManageAdvisersRouteImport } from './routes/portal/manage/advisers'
@@ -66,15 +71,19 @@ import { Route as PortalPromotionIndexRouteImport } from './routes/portal/promot
 import { Route as PortalPromotionIdRouteImport } from './routes/portal/promotion/$id'
 import { Route as PortalPromotionApplyRouteImport } from './routes/portal/promotion/apply'
 import { Route as PortalSupportCategoryRouteImport } from './routes/portal/support/$category'
+import { Route as PrintAccommodationIdRouteImport } from './routes/print/accommodation.$id'
+import { Route as PrintAppraisalYearRouteImport } from './routes/print/appraisal.$year'
 import { Route as PrintContractsKindRouteImport } from './routes/print/contracts.$kind'
 import { Route as PrintDisciplinaryStaffNoRouteImport } from './routes/print/disciplinary.$staffNo'
 import { Route as PrintElevationStaffNoRouteImport } from './routes/print/elevation.$staffNo'
 import { Route as PrintGraYearRouteImport } from './routes/print/gra.$year'
 import { Route as PrintLeaveApplicationIdRouteImport } from './routes/print/leave-application.$id'
 import { Route as PrintLeaveStaffNoRouteImport } from './routes/print/leave.$staffNo'
+import { Route as PrintNominationIdRouteImport } from './routes/print/nomination.$id'
 import { Route as PrintPositionsStaffNoRouteImport } from './routes/print/positions.$staffNo'
 import { Route as PrintPromotionIdRouteImport } from './routes/print/promotion.$id'
 import { Route as PrintRelativeMedicalPassRelativeIdRouteImport } from './routes/print/relative-medical-pass.$relativeId'
+import { Route as PrintSelfAppraisalIdRouteImport } from './routes/print/self-appraisal.$id'
 import { Route as PrintStaffStaffNoRouteImport } from './routes/print/staff.$staffNo'
 import { Route as PrintStudyIntentionIdRouteImport } from './routes/print/study-intention.$id'
 import { Route as PrintStudyLeaveIdRouteImport } from './routes/print/study-leave.$id'
@@ -88,7 +97,14 @@ import { Route as AdminStaffStaffNoIndexRouteImport } from './routes/admin/staff
 import { Route as AdminStaffStaffNoEditRouteImport } from './routes/admin/staff/$staffNo/edit'
 import { Route as AdminStudyIntentionIdRouteImport } from './routes/admin/study/intention.$id'
 import { Route as PortalAppraisalAYearRouteImport } from './routes/portal/appraisal/a.$year'
+import { Route as PortalAppraisalSelfIndexRouteImport } from './routes/portal/appraisal/self.index'
 import { Route as PortalAppraisalSelfIdRouteImport } from './routes/portal/appraisal/self.$id'
+import { Route as PortalFormsAccommodationIndexRouteImport } from './routes/portal/forms/accommodation/index'
+import { Route as PortalFormsAccommodationIdRouteImport } from './routes/portal/forms/accommodation/$id'
+import { Route as PortalFormsAccommodationApplyRouteImport } from './routes/portal/forms/accommodation/apply'
+import { Route as PortalFormsNominationsIndexRouteImport } from './routes/portal/forms/nominations/index'
+import { Route as PortalFormsNominationsIdRouteImport } from './routes/portal/forms/nominations/$id'
+import { Route as PortalFormsNominationsNewRouteImport } from './routes/portal/forms/nominations/new'
 import { Route as PortalManageAppraisalsIndexRouteImport } from './routes/portal/manage/appraisals/index'
 import { Route as PortalManagePromotionsIndexRouteImport } from './routes/portal/manage/promotions/index'
 import { Route as PortalManagePromotionsIdRouteImport } from './routes/portal/manage/promotions/$id'
@@ -211,6 +227,11 @@ const PortalIndexRoute = PortalIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PortalRouteRoute,
 } as any)
+const PortalCvRoute = PortalCvRouteImport.update({
+  id: '/cv',
+  path: '/cv',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
 const PortalDisciplinaryRoute = PortalDisciplinaryRouteImport.update({
   id: '/disciplinary',
   path: '/disciplinary',
@@ -261,6 +282,11 @@ const PortalLoginRoute = PortalLoginRouteImport.update({
   path: '/portal/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrintCvRoute = PrintCvRouteImport.update({
+  id: '/print/cv',
+  path: '/print/cv',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrintTeamRoute = PrintTeamRouteImport.update({
   id: '/print/team',
   path: '/print/team',
@@ -270,6 +296,26 @@ const PrintUnitsRoute = PrintUnitsRouteImport.update({
   id: '/print/units',
   path: '/print/units',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAccommodationIndexRoute = AdminAccommodationIndexRouteImport.update({
+  id: '/accommodation/',
+  path: '/accommodation/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAccommodationIdRoute = AdminAccommodationIdRouteImport.update({
+  id: '/accommodation/$id',
+  path: '/accommodation/$id',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAwardsIndexRoute = AdminAwardsIndexRouteImport.update({
+  id: '/awards/',
+  path: '/awards/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAwardsIdRoute = AdminAwardsIdRouteImport.update({
+  id: '/awards/$id',
+  path: '/awards/$id',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminCircularsIndexRoute = AdminCircularsIndexRouteImport.update({
   id: '/circulars/',
@@ -319,11 +365,6 @@ const AdminStudyIndexRoute = AdminStudyIndexRouteImport.update({
 const PortalAppraisalIndexRoute = PortalAppraisalIndexRouteImport.update({
   id: '/appraisal/',
   path: '/appraisal/',
-  getParentRoute: () => PortalRouteRoute,
-} as any)
-const PortalAppraisalSelfRoute = PortalAppraisalSelfRouteImport.update({
-  id: '/appraisal/self',
-  path: '/appraisal/self',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const PortalCircularsIndexRoute = PortalCircularsIndexRouteImport.update({
@@ -381,6 +422,16 @@ const PortalSupportCategoryRoute = PortalSupportCategoryRouteImport.update({
   path: '/support/$category',
   getParentRoute: () => PortalRouteRoute,
 } as any)
+const PrintAccommodationIdRoute = PrintAccommodationIdRouteImport.update({
+  id: '/print/accommodation/$id',
+  path: '/print/accommodation/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrintAppraisalYearRoute = PrintAppraisalYearRouteImport.update({
+  id: '/print/appraisal/$year',
+  path: '/print/appraisal/$year',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrintContractsKindRoute = PrintContractsKindRouteImport.update({
   id: '/print/contracts/$kind',
   path: '/print/contracts/$kind',
@@ -412,6 +463,11 @@ const PrintLeaveStaffNoRoute = PrintLeaveStaffNoRouteImport.update({
   path: '/print/leave/$staffNo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrintNominationIdRoute = PrintNominationIdRouteImport.update({
+  id: '/print/nomination/$id',
+  path: '/print/nomination/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrintPositionsStaffNoRoute = PrintPositionsStaffNoRouteImport.update({
   id: '/print/positions/$staffNo',
   path: '/print/positions/$staffNo',
@@ -428,6 +484,11 @@ const PrintRelativeMedicalPassRelativeIdRoute =
     path: '/print/relative-medical-pass/$relativeId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PrintSelfAppraisalIdRoute = PrintSelfAppraisalIdRouteImport.update({
+  id: '/print/self-appraisal/$id',
+  path: '/print/self-appraisal/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrintStaffStaffNoRoute = PrintStaffStaffNoRouteImport.update({
   id: '/print/staff/$staffNo',
   path: '/print/staff/$staffNo',
@@ -493,11 +554,53 @@ const PortalAppraisalAYearRoute = PortalAppraisalAYearRouteImport.update({
   path: '/appraisal/a/$year',
   getParentRoute: () => PortalRouteRoute,
 } as any)
+const PortalAppraisalSelfIndexRoute =
+  PortalAppraisalSelfIndexRouteImport.update({
+    id: '/appraisal/self/',
+    path: '/appraisal/self/',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
 const PortalAppraisalSelfIdRoute = PortalAppraisalSelfIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => PortalAppraisalSelfRoute,
+  id: '/appraisal/self/$id',
+  path: '/appraisal/self/$id',
+  getParentRoute: () => PortalRouteRoute,
 } as any)
+const PortalFormsAccommodationIndexRoute =
+  PortalFormsAccommodationIndexRouteImport.update({
+    id: '/forms/accommodation/',
+    path: '/forms/accommodation/',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
+const PortalFormsAccommodationIdRoute =
+  PortalFormsAccommodationIdRouteImport.update({
+    id: '/forms/accommodation/$id',
+    path: '/forms/accommodation/$id',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
+const PortalFormsAccommodationApplyRoute =
+  PortalFormsAccommodationApplyRouteImport.update({
+    id: '/forms/accommodation/apply',
+    path: '/forms/accommodation/apply',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
+const PortalFormsNominationsIndexRoute =
+  PortalFormsNominationsIndexRouteImport.update({
+    id: '/forms/nominations/',
+    path: '/forms/nominations/',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
+const PortalFormsNominationsIdRoute =
+  PortalFormsNominationsIdRouteImport.update({
+    id: '/forms/nominations/$id',
+    path: '/forms/nominations/$id',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
+const PortalFormsNominationsNewRoute =
+  PortalFormsNominationsNewRouteImport.update({
+    id: '/forms/nominations/new',
+    path: '/forms/nominations/new',
+    getParentRoute: () => PortalRouteRoute,
+  } as any)
 const PortalManageAppraisalsIndexRoute =
   PortalManageAppraisalsIndexRouteImport.update({
     id: '/manage/appraisals/',
@@ -555,6 +658,7 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AdminUsersRoute
   '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
+  '/portal/cv': typeof PortalCvRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
   '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
@@ -565,15 +669,17 @@ export interface FileRoutesByFullPath {
   '/portal/tax': typeof PortalTaxRoute
   '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal/login': typeof PortalLoginRoute
+  '/print/cv': typeof PrintCvRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
+  '/admin/accommodation/$id': typeof AdminAccommodationIdRoute
+  '/admin/awards/$id': typeof AdminAwardsIdRoute
   '/admin/circulars/new': typeof AdminCircularsNewRoute
   '/admin/nss/new': typeof AdminNssNewRoute
   '/admin/promotions/$id': typeof AdminPromotionsIdRoute
   '/admin/staff/new': typeof AdminStaffNewRoute
-  '/portal/appraisal/self': typeof PortalAppraisalSelfRouteWithChildren
   '/portal/circulars/$id': typeof PortalCircularsIdRoute
   '/portal/manage/advisers': typeof PortalManageAdvisersRoute
   '/portal/manage/leave': typeof PortalManageLeaveRoute
@@ -583,20 +689,26 @@ export interface FileRoutesByFullPath {
   '/portal/promotion/$id': typeof PortalPromotionIdRoute
   '/portal/promotion/apply': typeof PortalPromotionApplyRoute
   '/portal/support/$category': typeof PortalSupportCategoryRoute
+  '/print/accommodation/$id': typeof PrintAccommodationIdRoute
+  '/print/appraisal/$year': typeof PrintAppraisalYearRoute
   '/print/contracts/$kind': typeof PrintContractsKindRoute
   '/print/disciplinary/$staffNo': typeof PrintDisciplinaryStaffNoRoute
   '/print/elevation/$staffNo': typeof PrintElevationStaffNoRoute
   '/print/gra/$year': typeof PrintGraYearRoute
   '/print/leave-application/$id': typeof PrintLeaveApplicationIdRoute
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
+  '/print/nomination/$id': typeof PrintNominationIdRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
   '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
+  '/print/self-appraisal/$id': typeof PrintSelfAppraisalIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
   '/print/transfers/$staffNo': typeof PrintTransfersStaffNoRoute
   '/print/unit/$unitId': typeof PrintUnitUnitIdRoute
+  '/admin/accommodation/': typeof AdminAccommodationIndexRoute
+  '/admin/awards/': typeof AdminAwardsIndexRoute
   '/admin/circulars/': typeof AdminCircularsIndexRoute
   '/admin/nss/': typeof AdminNssIndexRoute
   '/admin/promotions/': typeof AdminPromotionsIndexRoute
@@ -611,11 +723,18 @@ export interface FileRoutesByFullPath {
   '/admin/study/intention/$id': typeof AdminStudyIntentionIdRoute
   '/portal/appraisal/a/$year': typeof PortalAppraisalAYearRoute
   '/portal/appraisal/self/$id': typeof PortalAppraisalSelfIdRoute
+  '/portal/forms/accommodation/$id': typeof PortalFormsAccommodationIdRoute
+  '/portal/forms/accommodation/apply': typeof PortalFormsAccommodationApplyRoute
+  '/portal/forms/nominations/$id': typeof PortalFormsNominationsIdRoute
+  '/portal/forms/nominations/new': typeof PortalFormsNominationsNewRoute
   '/portal/manage/promotions/$id': typeof PortalManagePromotionsIdRoute
   '/portal/manage/study/$id': typeof PortalManageStudyIdRoute
   '/admin/circulars/$id/': typeof AdminCircularsIdIndexRoute
   '/admin/nss/$id/': typeof AdminNssIdIndexRoute
   '/admin/staff/$staffNo/': typeof AdminStaffStaffNoIndexRoute
+  '/portal/appraisal/self/': typeof PortalAppraisalSelfIndexRoute
+  '/portal/forms/accommodation/': typeof PortalFormsAccommodationIndexRoute
+  '/portal/forms/nominations/': typeof PortalFormsNominationsIndexRoute
   '/portal/manage/appraisals/': typeof PortalManageAppraisalsIndexRoute
   '/portal/manage/promotions/': typeof PortalManagePromotionsIndexRoute
   '/portal/manage/study/': typeof PortalManageStudyIndexRoute
@@ -641,6 +760,7 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AdminUsersRoute
   '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
+  '/portal/cv': typeof PortalCvRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
   '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
@@ -651,15 +771,17 @@ export interface FileRoutesByTo {
   '/portal/tax': typeof PortalTaxRoute
   '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal/login': typeof PortalLoginRoute
+  '/print/cv': typeof PrintCvRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
   '/admin': typeof AdminIndexRoute
   '/portal': typeof PortalIndexRoute
+  '/admin/accommodation/$id': typeof AdminAccommodationIdRoute
+  '/admin/awards/$id': typeof AdminAwardsIdRoute
   '/admin/circulars/new': typeof AdminCircularsNewRoute
   '/admin/nss/new': typeof AdminNssNewRoute
   '/admin/promotions/$id': typeof AdminPromotionsIdRoute
   '/admin/staff/new': typeof AdminStaffNewRoute
-  '/portal/appraisal/self': typeof PortalAppraisalSelfRouteWithChildren
   '/portal/circulars/$id': typeof PortalCircularsIdRoute
   '/portal/manage/advisers': typeof PortalManageAdvisersRoute
   '/portal/manage/leave': typeof PortalManageLeaveRoute
@@ -669,20 +791,26 @@ export interface FileRoutesByTo {
   '/portal/promotion/$id': typeof PortalPromotionIdRoute
   '/portal/promotion/apply': typeof PortalPromotionApplyRoute
   '/portal/support/$category': typeof PortalSupportCategoryRoute
+  '/print/accommodation/$id': typeof PrintAccommodationIdRoute
+  '/print/appraisal/$year': typeof PrintAppraisalYearRoute
   '/print/contracts/$kind': typeof PrintContractsKindRoute
   '/print/disciplinary/$staffNo': typeof PrintDisciplinaryStaffNoRoute
   '/print/elevation/$staffNo': typeof PrintElevationStaffNoRoute
   '/print/gra/$year': typeof PrintGraYearRoute
   '/print/leave-application/$id': typeof PrintLeaveApplicationIdRoute
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
+  '/print/nomination/$id': typeof PrintNominationIdRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
   '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
+  '/print/self-appraisal/$id': typeof PrintSelfAppraisalIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
   '/print/transfers/$staffNo': typeof PrintTransfersStaffNoRoute
   '/print/unit/$unitId': typeof PrintUnitUnitIdRoute
+  '/admin/accommodation': typeof AdminAccommodationIndexRoute
+  '/admin/awards': typeof AdminAwardsIndexRoute
   '/admin/circulars': typeof AdminCircularsIndexRoute
   '/admin/nss': typeof AdminNssIndexRoute
   '/admin/promotions': typeof AdminPromotionsIndexRoute
@@ -697,11 +825,18 @@ export interface FileRoutesByTo {
   '/admin/study/intention/$id': typeof AdminStudyIntentionIdRoute
   '/portal/appraisal/a/$year': typeof PortalAppraisalAYearRoute
   '/portal/appraisal/self/$id': typeof PortalAppraisalSelfIdRoute
+  '/portal/forms/accommodation/$id': typeof PortalFormsAccommodationIdRoute
+  '/portal/forms/accommodation/apply': typeof PortalFormsAccommodationApplyRoute
+  '/portal/forms/nominations/$id': typeof PortalFormsNominationsIdRoute
+  '/portal/forms/nominations/new': typeof PortalFormsNominationsNewRoute
   '/portal/manage/promotions/$id': typeof PortalManagePromotionsIdRoute
   '/portal/manage/study/$id': typeof PortalManageStudyIdRoute
   '/admin/circulars/$id': typeof AdminCircularsIdIndexRoute
   '/admin/nss/$id': typeof AdminNssIdIndexRoute
   '/admin/staff/$staffNo': typeof AdminStaffStaffNoIndexRoute
+  '/portal/appraisal/self': typeof PortalAppraisalSelfIndexRoute
+  '/portal/forms/accommodation': typeof PortalFormsAccommodationIndexRoute
+  '/portal/forms/nominations': typeof PortalFormsNominationsIndexRoute
   '/portal/manage/appraisals': typeof PortalManageAppraisalsIndexRoute
   '/portal/manage/promotions': typeof PortalManagePromotionsIndexRoute
   '/portal/manage/study': typeof PortalManageStudyIndexRoute
@@ -730,6 +865,7 @@ export interface FileRoutesById {
   '/admin/users': typeof AdminUsersRoute
   '/admin/vehicles': typeof AdminVehiclesRoute
   '/api/$': typeof ApiSplatRoute
+  '/portal/cv': typeof PortalCvRoute
   '/portal/disciplinary': typeof PortalDisciplinaryRoute
   '/portal/inbox': typeof PortalInboxRoute
   '/portal/leave': typeof PortalLeaveRoute
@@ -740,15 +876,17 @@ export interface FileRoutesById {
   '/portal/tax': typeof PortalTaxRoute
   '/portal/vehicles': typeof PortalVehiclesRoute
   '/portal_/login': typeof PortalLoginRoute
+  '/print/cv': typeof PrintCvRoute
   '/print/team': typeof PrintTeamRoute
   '/print/units': typeof PrintUnitsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
+  '/admin/accommodation/$id': typeof AdminAccommodationIdRoute
+  '/admin/awards/$id': typeof AdminAwardsIdRoute
   '/admin/circulars/new': typeof AdminCircularsNewRoute
   '/admin/nss/new': typeof AdminNssNewRoute
   '/admin/promotions/$id': typeof AdminPromotionsIdRoute
   '/admin/staff/new': typeof AdminStaffNewRoute
-  '/portal/appraisal/self': typeof PortalAppraisalSelfRouteWithChildren
   '/portal/circulars/$id': typeof PortalCircularsIdRoute
   '/portal/manage/advisers': typeof PortalManageAdvisersRoute
   '/portal/manage/leave': typeof PortalManageLeaveRoute
@@ -758,20 +896,26 @@ export interface FileRoutesById {
   '/portal/promotion/$id': typeof PortalPromotionIdRoute
   '/portal/promotion/apply': typeof PortalPromotionApplyRoute
   '/portal/support/$category': typeof PortalSupportCategoryRoute
+  '/print/accommodation/$id': typeof PrintAccommodationIdRoute
+  '/print/appraisal/$year': typeof PrintAppraisalYearRoute
   '/print/contracts/$kind': typeof PrintContractsKindRoute
   '/print/disciplinary/$staffNo': typeof PrintDisciplinaryStaffNoRoute
   '/print/elevation/$staffNo': typeof PrintElevationStaffNoRoute
   '/print/gra/$year': typeof PrintGraYearRoute
   '/print/leave-application/$id': typeof PrintLeaveApplicationIdRoute
   '/print/leave/$staffNo': typeof PrintLeaveStaffNoRoute
+  '/print/nomination/$id': typeof PrintNominationIdRoute
   '/print/positions/$staffNo': typeof PrintPositionsStaffNoRoute
   '/print/promotion/$id': typeof PrintPromotionIdRoute
   '/print/relative-medical-pass/$relativeId': typeof PrintRelativeMedicalPassRelativeIdRoute
+  '/print/self-appraisal/$id': typeof PrintSelfAppraisalIdRoute
   '/print/staff/$staffNo': typeof PrintStaffStaffNoRoute
   '/print/study-intention/$id': typeof PrintStudyIntentionIdRoute
   '/print/study-leave/$id': typeof PrintStudyLeaveIdRoute
   '/print/transfers/$staffNo': typeof PrintTransfersStaffNoRoute
   '/print/unit/$unitId': typeof PrintUnitUnitIdRoute
+  '/admin/accommodation/': typeof AdminAccommodationIndexRoute
+  '/admin/awards/': typeof AdminAwardsIndexRoute
   '/admin/circulars/': typeof AdminCircularsIndexRoute
   '/admin/nss/': typeof AdminNssIndexRoute
   '/admin/promotions/': typeof AdminPromotionsIndexRoute
@@ -786,11 +930,18 @@ export interface FileRoutesById {
   '/admin/study/intention/$id': typeof AdminStudyIntentionIdRoute
   '/portal/appraisal/a/$year': typeof PortalAppraisalAYearRoute
   '/portal/appraisal/self/$id': typeof PortalAppraisalSelfIdRoute
+  '/portal/forms/accommodation/$id': typeof PortalFormsAccommodationIdRoute
+  '/portal/forms/accommodation/apply': typeof PortalFormsAccommodationApplyRoute
+  '/portal/forms/nominations/$id': typeof PortalFormsNominationsIdRoute
+  '/portal/forms/nominations/new': typeof PortalFormsNominationsNewRoute
   '/portal/manage/promotions/$id': typeof PortalManagePromotionsIdRoute
   '/portal/manage/study/$id': typeof PortalManageStudyIdRoute
   '/admin/circulars/$id/': typeof AdminCircularsIdIndexRoute
   '/admin/nss/$id/': typeof AdminNssIdIndexRoute
   '/admin/staff/$staffNo/': typeof AdminStaffStaffNoIndexRoute
+  '/portal/appraisal/self/': typeof PortalAppraisalSelfIndexRoute
+  '/portal/forms/accommodation/': typeof PortalFormsAccommodationIndexRoute
+  '/portal/forms/nominations/': typeof PortalFormsNominationsIndexRoute
   '/portal/manage/appraisals/': typeof PortalManageAppraisalsIndexRoute
   '/portal/manage/promotions/': typeof PortalManagePromotionsIndexRoute
   '/portal/manage/study/': typeof PortalManageStudyIndexRoute
@@ -820,6 +971,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/vehicles'
     | '/api/$'
+    | '/portal/cv'
     | '/portal/disciplinary'
     | '/portal/inbox'
     | '/portal/leave'
@@ -830,15 +982,17 @@ export interface FileRouteTypes {
     | '/portal/tax'
     | '/portal/vehicles'
     | '/portal/login'
+    | '/print/cv'
     | '/print/team'
     | '/print/units'
     | '/admin/'
     | '/portal/'
+    | '/admin/accommodation/$id'
+    | '/admin/awards/$id'
     | '/admin/circulars/new'
     | '/admin/nss/new'
     | '/admin/promotions/$id'
     | '/admin/staff/new'
-    | '/portal/appraisal/self'
     | '/portal/circulars/$id'
     | '/portal/manage/advisers'
     | '/portal/manage/leave'
@@ -848,20 +1002,26 @@ export interface FileRouteTypes {
     | '/portal/promotion/$id'
     | '/portal/promotion/apply'
     | '/portal/support/$category'
+    | '/print/accommodation/$id'
+    | '/print/appraisal/$year'
     | '/print/contracts/$kind'
     | '/print/disciplinary/$staffNo'
     | '/print/elevation/$staffNo'
     | '/print/gra/$year'
     | '/print/leave-application/$id'
     | '/print/leave/$staffNo'
+    | '/print/nomination/$id'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
     | '/print/relative-medical-pass/$relativeId'
+    | '/print/self-appraisal/$id'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
     | '/print/transfers/$staffNo'
     | '/print/unit/$unitId'
+    | '/admin/accommodation/'
+    | '/admin/awards/'
     | '/admin/circulars/'
     | '/admin/nss/'
     | '/admin/promotions/'
@@ -876,11 +1036,18 @@ export interface FileRouteTypes {
     | '/admin/study/intention/$id'
     | '/portal/appraisal/a/$year'
     | '/portal/appraisal/self/$id'
+    | '/portal/forms/accommodation/$id'
+    | '/portal/forms/accommodation/apply'
+    | '/portal/forms/nominations/$id'
+    | '/portal/forms/nominations/new'
     | '/portal/manage/promotions/$id'
     | '/portal/manage/study/$id'
     | '/admin/circulars/$id/'
     | '/admin/nss/$id/'
     | '/admin/staff/$staffNo/'
+    | '/portal/appraisal/self/'
+    | '/portal/forms/accommodation/'
+    | '/portal/forms/nominations/'
     | '/portal/manage/appraisals/'
     | '/portal/manage/promotions/'
     | '/portal/manage/study/'
@@ -906,6 +1073,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/vehicles'
     | '/api/$'
+    | '/portal/cv'
     | '/portal/disciplinary'
     | '/portal/inbox'
     | '/portal/leave'
@@ -916,15 +1084,17 @@ export interface FileRouteTypes {
     | '/portal/tax'
     | '/portal/vehicles'
     | '/portal/login'
+    | '/print/cv'
     | '/print/team'
     | '/print/units'
     | '/admin'
     | '/portal'
+    | '/admin/accommodation/$id'
+    | '/admin/awards/$id'
     | '/admin/circulars/new'
     | '/admin/nss/new'
     | '/admin/promotions/$id'
     | '/admin/staff/new'
-    | '/portal/appraisal/self'
     | '/portal/circulars/$id'
     | '/portal/manage/advisers'
     | '/portal/manage/leave'
@@ -934,20 +1104,26 @@ export interface FileRouteTypes {
     | '/portal/promotion/$id'
     | '/portal/promotion/apply'
     | '/portal/support/$category'
+    | '/print/accommodation/$id'
+    | '/print/appraisal/$year'
     | '/print/contracts/$kind'
     | '/print/disciplinary/$staffNo'
     | '/print/elevation/$staffNo'
     | '/print/gra/$year'
     | '/print/leave-application/$id'
     | '/print/leave/$staffNo'
+    | '/print/nomination/$id'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
     | '/print/relative-medical-pass/$relativeId'
+    | '/print/self-appraisal/$id'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
     | '/print/transfers/$staffNo'
     | '/print/unit/$unitId'
+    | '/admin/accommodation'
+    | '/admin/awards'
     | '/admin/circulars'
     | '/admin/nss'
     | '/admin/promotions'
@@ -962,11 +1138,18 @@ export interface FileRouteTypes {
     | '/admin/study/intention/$id'
     | '/portal/appraisal/a/$year'
     | '/portal/appraisal/self/$id'
+    | '/portal/forms/accommodation/$id'
+    | '/portal/forms/accommodation/apply'
+    | '/portal/forms/nominations/$id'
+    | '/portal/forms/nominations/new'
     | '/portal/manage/promotions/$id'
     | '/portal/manage/study/$id'
     | '/admin/circulars/$id'
     | '/admin/nss/$id'
     | '/admin/staff/$staffNo'
+    | '/portal/appraisal/self'
+    | '/portal/forms/accommodation'
+    | '/portal/forms/nominations'
     | '/portal/manage/appraisals'
     | '/portal/manage/promotions'
     | '/portal/manage/study'
@@ -994,6 +1177,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/vehicles'
     | '/api/$'
+    | '/portal/cv'
     | '/portal/disciplinary'
     | '/portal/inbox'
     | '/portal/leave'
@@ -1004,15 +1188,17 @@ export interface FileRouteTypes {
     | '/portal/tax'
     | '/portal/vehicles'
     | '/portal_/login'
+    | '/print/cv'
     | '/print/team'
     | '/print/units'
     | '/admin/'
     | '/portal/'
+    | '/admin/accommodation/$id'
+    | '/admin/awards/$id'
     | '/admin/circulars/new'
     | '/admin/nss/new'
     | '/admin/promotions/$id'
     | '/admin/staff/new'
-    | '/portal/appraisal/self'
     | '/portal/circulars/$id'
     | '/portal/manage/advisers'
     | '/portal/manage/leave'
@@ -1022,20 +1208,26 @@ export interface FileRouteTypes {
     | '/portal/promotion/$id'
     | '/portal/promotion/apply'
     | '/portal/support/$category'
+    | '/print/accommodation/$id'
+    | '/print/appraisal/$year'
     | '/print/contracts/$kind'
     | '/print/disciplinary/$staffNo'
     | '/print/elevation/$staffNo'
     | '/print/gra/$year'
     | '/print/leave-application/$id'
     | '/print/leave/$staffNo'
+    | '/print/nomination/$id'
     | '/print/positions/$staffNo'
     | '/print/promotion/$id'
     | '/print/relative-medical-pass/$relativeId'
+    | '/print/self-appraisal/$id'
     | '/print/staff/$staffNo'
     | '/print/study-intention/$id'
     | '/print/study-leave/$id'
     | '/print/transfers/$staffNo'
     | '/print/unit/$unitId'
+    | '/admin/accommodation/'
+    | '/admin/awards/'
     | '/admin/circulars/'
     | '/admin/nss/'
     | '/admin/promotions/'
@@ -1050,11 +1242,18 @@ export interface FileRouteTypes {
     | '/admin/study/intention/$id'
     | '/portal/appraisal/a/$year'
     | '/portal/appraisal/self/$id'
+    | '/portal/forms/accommodation/$id'
+    | '/portal/forms/accommodation/apply'
+    | '/portal/forms/nominations/$id'
+    | '/portal/forms/nominations/new'
     | '/portal/manage/promotions/$id'
     | '/portal/manage/study/$id'
     | '/admin/circulars/$id/'
     | '/admin/nss/$id/'
     | '/admin/staff/$staffNo/'
+    | '/portal/appraisal/self/'
+    | '/portal/forms/accommodation/'
+    | '/portal/forms/nominations/'
     | '/portal/manage/appraisals/'
     | '/portal/manage/promotions/'
     | '/portal/manage/study/'
@@ -1068,17 +1267,22 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ApiSplatRoute: typeof ApiSplatRoute
   PortalLoginRoute: typeof PortalLoginRoute
+  PrintCvRoute: typeof PrintCvRoute
   PrintTeamRoute: typeof PrintTeamRoute
   PrintUnitsRoute: typeof PrintUnitsRoute
+  PrintAccommodationIdRoute: typeof PrintAccommodationIdRoute
+  PrintAppraisalYearRoute: typeof PrintAppraisalYearRoute
   PrintContractsKindRoute: typeof PrintContractsKindRoute
   PrintDisciplinaryStaffNoRoute: typeof PrintDisciplinaryStaffNoRoute
   PrintElevationStaffNoRoute: typeof PrintElevationStaffNoRoute
   PrintGraYearRoute: typeof PrintGraYearRoute
   PrintLeaveApplicationIdRoute: typeof PrintLeaveApplicationIdRoute
   PrintLeaveStaffNoRoute: typeof PrintLeaveStaffNoRoute
+  PrintNominationIdRoute: typeof PrintNominationIdRoute
   PrintPositionsStaffNoRoute: typeof PrintPositionsStaffNoRoute
   PrintPromotionIdRoute: typeof PrintPromotionIdRoute
   PrintRelativeMedicalPassRelativeIdRoute: typeof PrintRelativeMedicalPassRelativeIdRoute
+  PrintSelfAppraisalIdRoute: typeof PrintSelfAppraisalIdRoute
   PrintStaffStaffNoRoute: typeof PrintStaffStaffNoRoute
   PrintStudyIntentionIdRoute: typeof PrintStudyIntentionIdRoute
   PrintStudyLeaveIdRoute: typeof PrintStudyLeaveIdRoute
@@ -1249,6 +1453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalIndexRouteImport
       parentRoute: typeof PortalRouteRoute
     }
+    '/portal/cv': {
+      id: '/portal/cv'
+      path: '/cv'
+      fullPath: '/portal/cv'
+      preLoaderRoute: typeof PortalCvRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
     '/portal/disciplinary': {
       id: '/portal/disciplinary'
       path: '/disciplinary'
@@ -1319,6 +1530,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/print/cv': {
+      id: '/print/cv'
+      path: '/print/cv'
+      fullPath: '/print/cv'
+      preLoaderRoute: typeof PrintCvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/team': {
       id: '/print/team'
       path: '/print/team'
@@ -1332,6 +1550,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/print/units'
       preLoaderRoute: typeof PrintUnitsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/accommodation/': {
+      id: '/admin/accommodation/'
+      path: '/accommodation'
+      fullPath: '/admin/accommodation/'
+      preLoaderRoute: typeof AdminAccommodationIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/accommodation/$id': {
+      id: '/admin/accommodation/$id'
+      path: '/accommodation/$id'
+      fullPath: '/admin/accommodation/$id'
+      preLoaderRoute: typeof AdminAccommodationIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/awards/': {
+      id: '/admin/awards/'
+      path: '/awards'
+      fullPath: '/admin/awards/'
+      preLoaderRoute: typeof AdminAwardsIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/awards/$id': {
+      id: '/admin/awards/$id'
+      path: '/awards/$id'
+      fullPath: '/admin/awards/$id'
+      preLoaderRoute: typeof AdminAwardsIdRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/circulars/': {
       id: '/admin/circulars/'
@@ -1401,13 +1647,6 @@ declare module '@tanstack/react-router' {
       path: '/appraisal'
       fullPath: '/portal/appraisal/'
       preLoaderRoute: typeof PortalAppraisalIndexRouteImport
-      parentRoute: typeof PortalRouteRoute
-    }
-    '/portal/appraisal/self': {
-      id: '/portal/appraisal/self'
-      path: '/appraisal/self'
-      fullPath: '/portal/appraisal/self'
-      preLoaderRoute: typeof PortalAppraisalSelfRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/portal/circulars/': {
@@ -1487,6 +1726,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalSupportCategoryRouteImport
       parentRoute: typeof PortalRouteRoute
     }
+    '/print/accommodation/$id': {
+      id: '/print/accommodation/$id'
+      path: '/print/accommodation/$id'
+      fullPath: '/print/accommodation/$id'
+      preLoaderRoute: typeof PrintAccommodationIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/print/appraisal/$year': {
+      id: '/print/appraisal/$year'
+      path: '/print/appraisal/$year'
+      fullPath: '/print/appraisal/$year'
+      preLoaderRoute: typeof PrintAppraisalYearRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/contracts/$kind': {
       id: '/print/contracts/$kind'
       path: '/print/contracts/$kind'
@@ -1529,6 +1782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrintLeaveStaffNoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/print/nomination/$id': {
+      id: '/print/nomination/$id'
+      path: '/print/nomination/$id'
+      fullPath: '/print/nomination/$id'
+      preLoaderRoute: typeof PrintNominationIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/positions/$staffNo': {
       id: '/print/positions/$staffNo'
       path: '/print/positions/$staffNo'
@@ -1548,6 +1808,13 @@ declare module '@tanstack/react-router' {
       path: '/print/relative-medical-pass/$relativeId'
       fullPath: '/print/relative-medical-pass/$relativeId'
       preLoaderRoute: typeof PrintRelativeMedicalPassRelativeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/print/self-appraisal/$id': {
+      id: '/print/self-appraisal/$id'
+      path: '/print/self-appraisal/$id'
+      fullPath: '/print/self-appraisal/$id'
+      preLoaderRoute: typeof PrintSelfAppraisalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/print/staff/$staffNo': {
@@ -1641,12 +1908,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalAppraisalAYearRouteImport
       parentRoute: typeof PortalRouteRoute
     }
+    '/portal/appraisal/self/': {
+      id: '/portal/appraisal/self/'
+      path: '/appraisal/self'
+      fullPath: '/portal/appraisal/self/'
+      preLoaderRoute: typeof PortalAppraisalSelfIndexRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
     '/portal/appraisal/self/$id': {
       id: '/portal/appraisal/self/$id'
-      path: '/$id'
+      path: '/appraisal/self/$id'
       fullPath: '/portal/appraisal/self/$id'
       preLoaderRoute: typeof PortalAppraisalSelfIdRouteImport
-      parentRoute: typeof PortalAppraisalSelfRoute
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/accommodation/': {
+      id: '/portal/forms/accommodation/'
+      path: '/forms/accommodation'
+      fullPath: '/portal/forms/accommodation/'
+      preLoaderRoute: typeof PortalFormsAccommodationIndexRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/accommodation/$id': {
+      id: '/portal/forms/accommodation/$id'
+      path: '/forms/accommodation/$id'
+      fullPath: '/portal/forms/accommodation/$id'
+      preLoaderRoute: typeof PortalFormsAccommodationIdRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/accommodation/apply': {
+      id: '/portal/forms/accommodation/apply'
+      path: '/forms/accommodation/apply'
+      fullPath: '/portal/forms/accommodation/apply'
+      preLoaderRoute: typeof PortalFormsAccommodationApplyRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/nominations/': {
+      id: '/portal/forms/nominations/'
+      path: '/forms/nominations'
+      fullPath: '/portal/forms/nominations/'
+      preLoaderRoute: typeof PortalFormsNominationsIndexRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/nominations/$id': {
+      id: '/portal/forms/nominations/$id'
+      path: '/forms/nominations/$id'
+      fullPath: '/portal/forms/nominations/$id'
+      preLoaderRoute: typeof PortalFormsNominationsIdRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/forms/nominations/new': {
+      id: '/portal/forms/nominations/new'
+      path: '/forms/nominations/new'
+      fullPath: '/portal/forms/nominations/new'
+      preLoaderRoute: typeof PortalFormsNominationsNewRouteImport
+      parentRoute: typeof PortalRouteRoute
     }
     '/portal/manage/appraisals/': {
       id: '/portal/manage/appraisals/'
@@ -1711,10 +2027,14 @@ interface AdminRouteRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminVehiclesRoute: typeof AdminVehiclesRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAccommodationIdRoute: typeof AdminAccommodationIdRoute
+  AdminAwardsIdRoute: typeof AdminAwardsIdRoute
   AdminCircularsNewRoute: typeof AdminCircularsNewRoute
   AdminNssNewRoute: typeof AdminNssNewRoute
   AdminPromotionsIdRoute: typeof AdminPromotionsIdRoute
   AdminStaffNewRoute: typeof AdminStaffNewRoute
+  AdminAccommodationIndexRoute: typeof AdminAccommodationIndexRoute
+  AdminAwardsIndexRoute: typeof AdminAwardsIndexRoute
   AdminCircularsIndexRoute: typeof AdminCircularsIndexRoute
   AdminNssIndexRoute: typeof AdminNssIndexRoute
   AdminPromotionsIndexRoute: typeof AdminPromotionsIndexRoute
@@ -1747,10 +2067,14 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminVehiclesRoute: AdminVehiclesRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAccommodationIdRoute: AdminAccommodationIdRoute,
+  AdminAwardsIdRoute: AdminAwardsIdRoute,
   AdminCircularsNewRoute: AdminCircularsNewRoute,
   AdminNssNewRoute: AdminNssNewRoute,
   AdminPromotionsIdRoute: AdminPromotionsIdRoute,
   AdminStaffNewRoute: AdminStaffNewRoute,
+  AdminAccommodationIndexRoute: AdminAccommodationIndexRoute,
+  AdminAwardsIndexRoute: AdminAwardsIndexRoute,
   AdminCircularsIndexRoute: AdminCircularsIndexRoute,
   AdminNssIndexRoute: AdminNssIndexRoute,
   AdminPromotionsIndexRoute: AdminPromotionsIndexRoute,
@@ -1769,18 +2093,8 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
   AdminRouteRouteChildren,
 )
 
-interface PortalAppraisalSelfRouteChildren {
-  PortalAppraisalSelfIdRoute: typeof PortalAppraisalSelfIdRoute
-}
-
-const PortalAppraisalSelfRouteChildren: PortalAppraisalSelfRouteChildren = {
-  PortalAppraisalSelfIdRoute: PortalAppraisalSelfIdRoute,
-}
-
-const PortalAppraisalSelfRouteWithChildren =
-  PortalAppraisalSelfRoute._addFileChildren(PortalAppraisalSelfRouteChildren)
-
 interface PortalRouteRouteChildren {
+  PortalCvRoute: typeof PortalCvRoute
   PortalDisciplinaryRoute: typeof PortalDisciplinaryRoute
   PortalInboxRoute: typeof PortalInboxRoute
   PortalLeaveRoute: typeof PortalLeaveRoute
@@ -1791,7 +2105,6 @@ interface PortalRouteRouteChildren {
   PortalTaxRoute: typeof PortalTaxRoute
   PortalVehiclesRoute: typeof PortalVehiclesRoute
   PortalIndexRoute: typeof PortalIndexRoute
-  PortalAppraisalSelfRoute: typeof PortalAppraisalSelfRouteWithChildren
   PortalCircularsIdRoute: typeof PortalCircularsIdRoute
   PortalManageAdvisersRoute: typeof PortalManageAdvisersRoute
   PortalManageLeaveRoute: typeof PortalManageLeaveRoute
@@ -1805,8 +2118,16 @@ interface PortalRouteRouteChildren {
   PortalCircularsIndexRoute: typeof PortalCircularsIndexRoute
   PortalPromotionIndexRoute: typeof PortalPromotionIndexRoute
   PortalAppraisalAYearRoute: typeof PortalAppraisalAYearRoute
+  PortalAppraisalSelfIdRoute: typeof PortalAppraisalSelfIdRoute
+  PortalFormsAccommodationIdRoute: typeof PortalFormsAccommodationIdRoute
+  PortalFormsAccommodationApplyRoute: typeof PortalFormsAccommodationApplyRoute
+  PortalFormsNominationsIdRoute: typeof PortalFormsNominationsIdRoute
+  PortalFormsNominationsNewRoute: typeof PortalFormsNominationsNewRoute
   PortalManagePromotionsIdRoute: typeof PortalManagePromotionsIdRoute
   PortalManageStudyIdRoute: typeof PortalManageStudyIdRoute
+  PortalAppraisalSelfIndexRoute: typeof PortalAppraisalSelfIndexRoute
+  PortalFormsAccommodationIndexRoute: typeof PortalFormsAccommodationIndexRoute
+  PortalFormsNominationsIndexRoute: typeof PortalFormsNominationsIndexRoute
   PortalManageAppraisalsIndexRoute: typeof PortalManageAppraisalsIndexRoute
   PortalManagePromotionsIndexRoute: typeof PortalManagePromotionsIndexRoute
   PortalManageStudyIndexRoute: typeof PortalManageStudyIndexRoute
@@ -1814,6 +2135,7 @@ interface PortalRouteRouteChildren {
 }
 
 const PortalRouteRouteChildren: PortalRouteRouteChildren = {
+  PortalCvRoute: PortalCvRoute,
   PortalDisciplinaryRoute: PortalDisciplinaryRoute,
   PortalInboxRoute: PortalInboxRoute,
   PortalLeaveRoute: PortalLeaveRoute,
@@ -1824,7 +2146,6 @@ const PortalRouteRouteChildren: PortalRouteRouteChildren = {
   PortalTaxRoute: PortalTaxRoute,
   PortalVehiclesRoute: PortalVehiclesRoute,
   PortalIndexRoute: PortalIndexRoute,
-  PortalAppraisalSelfRoute: PortalAppraisalSelfRouteWithChildren,
   PortalCircularsIdRoute: PortalCircularsIdRoute,
   PortalManageAdvisersRoute: PortalManageAdvisersRoute,
   PortalManageLeaveRoute: PortalManageLeaveRoute,
@@ -1838,8 +2159,16 @@ const PortalRouteRouteChildren: PortalRouteRouteChildren = {
   PortalCircularsIndexRoute: PortalCircularsIndexRoute,
   PortalPromotionIndexRoute: PortalPromotionIndexRoute,
   PortalAppraisalAYearRoute: PortalAppraisalAYearRoute,
+  PortalAppraisalSelfIdRoute: PortalAppraisalSelfIdRoute,
+  PortalFormsAccommodationIdRoute: PortalFormsAccommodationIdRoute,
+  PortalFormsAccommodationApplyRoute: PortalFormsAccommodationApplyRoute,
+  PortalFormsNominationsIdRoute: PortalFormsNominationsIdRoute,
+  PortalFormsNominationsNewRoute: PortalFormsNominationsNewRoute,
   PortalManagePromotionsIdRoute: PortalManagePromotionsIdRoute,
   PortalManageStudyIdRoute: PortalManageStudyIdRoute,
+  PortalAppraisalSelfIndexRoute: PortalAppraisalSelfIndexRoute,
+  PortalFormsAccommodationIndexRoute: PortalFormsAccommodationIndexRoute,
+  PortalFormsNominationsIndexRoute: PortalFormsNominationsIndexRoute,
   PortalManageAppraisalsIndexRoute: PortalManageAppraisalsIndexRoute,
   PortalManagePromotionsIndexRoute: PortalManagePromotionsIndexRoute,
   PortalManageStudyIndexRoute: PortalManageStudyIndexRoute,
@@ -1858,18 +2187,23 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ApiSplatRoute: ApiSplatRoute,
   PortalLoginRoute: PortalLoginRoute,
+  PrintCvRoute: PrintCvRoute,
   PrintTeamRoute: PrintTeamRoute,
   PrintUnitsRoute: PrintUnitsRoute,
+  PrintAccommodationIdRoute: PrintAccommodationIdRoute,
+  PrintAppraisalYearRoute: PrintAppraisalYearRoute,
   PrintContractsKindRoute: PrintContractsKindRoute,
   PrintDisciplinaryStaffNoRoute: PrintDisciplinaryStaffNoRoute,
   PrintElevationStaffNoRoute: PrintElevationStaffNoRoute,
   PrintGraYearRoute: PrintGraYearRoute,
   PrintLeaveApplicationIdRoute: PrintLeaveApplicationIdRoute,
   PrintLeaveStaffNoRoute: PrintLeaveStaffNoRoute,
+  PrintNominationIdRoute: PrintNominationIdRoute,
   PrintPositionsStaffNoRoute: PrintPositionsStaffNoRoute,
   PrintPromotionIdRoute: PrintPromotionIdRoute,
   PrintRelativeMedicalPassRelativeIdRoute:
     PrintRelativeMedicalPassRelativeIdRoute,
+  PrintSelfAppraisalIdRoute: PrintSelfAppraisalIdRoute,
   PrintStaffStaffNoRoute: PrintStaffStaffNoRoute,
   PrintStudyIntentionIdRoute: PrintStudyIntentionIdRoute,
   PrintStudyLeaveIdRoute: PrintStudyLeaveIdRoute,

@@ -251,7 +251,7 @@ function SupportRequests({ category }: { category: string }) {
         helpdesk={service.helpdesk}
       />
       <PageHeader
-        eyebrow="Support services"
+        eyebrow="Tools & Support"
         title={
           <span className="flex items-center gap-3">
             <span className="flex size-11 items-center justify-center rounded-2xl bg-secondary-light text-secondary-light-foreground">

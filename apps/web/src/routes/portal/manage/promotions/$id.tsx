@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, CornerUpLeft, Undo2, Users, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ClipboardPen, CornerUpLeft, Undo2, Users, XCircle } from 'lucide-react'
 import { cn } from '@hrms/ui'
 import { api } from '#/lib/api-client'
 import { date, dateTime } from '#/lib/format'
@@ -20,14 +20,14 @@ import { useSave } from '#/components/admin/mutations'
 import { DetailList, EmptyState, PageHeader, StaffCell } from '#/components/admin/page'
 import { ProfileSkeleton } from '#/components/admin/skeletons'
 import { DocLink, DossierCard, PapersCard, StateBadge } from '#/components/promotion/file-view'
-import { RETURN_OPTIONS, TYPE_LABELS } from '#/components/promotion/labels'
+import { ASSESSMENT_FIELDS, RETURN_OPTIONS, STAFF_KIND_LABELS, TYPE_LABELS, journeySteps } from '#/components/promotion/labels'
+import { AssessmentCard, StaffFormCard, hasStaffForm } from '#/components/promotion/staff-form-view'
 
 export const Route = createFileRoute('/portal/manage/promotions/$id')({ component: ReviewApplication })
 
 type R = Record<string, any>
 type Action = 'recommend' | 'not_recommend' | 'return' | 'reverse' | 'reverse_applicant'
 
-const STEPS = ['Head of department', 'Dean / director', 'Provost / registrar', 'HR', 'Assessors', 'A&P board', 'Decision']
 /** stage_status values that mean the file is held up at its level (not recommended, returned, sent back). */
 const HELD = [2, 8, 9, 10, 11, 13, 14]
 
@@ -51,12 +51,14 @@ const dot = (activity: number) =>
 function ReviewApplication() {
   const { id } = Route.useParams()
   const [deciding, setDeciding] = useState<Action | null>(null)
+  const [assessing, setAssessing] = useState(false)
   const { data: f, isLoading } = useQuery({ queryKey: ['portal', 'manage-promotion', id], queryFn: () => api.get<R>(`/portal/manage/promotions/${id}`) })
   if (isLoading) return <ProfileSkeleton />
   if (!f) return <EmptyState title="Application not found" />
   const d = (f.details ?? {}) as R
   const docHref = (path: string) => `/api/portal/manage/promotions/${id}/file?path=${encodeURIComponent(path)}`
   const level = Number(f.promoStatus)
+  const steps = journeySteps(Boolean(f.staffRoute))
   const stage = Number(f.stageStatus)
   const actions = (f.canAct ? f.actions : []) as Array<Action>
   const more = actions.filter((a) => a === 'return' || a === 'reverse' || a === 'reverse_applicant')
@@ -71,11 +73,12 @@ function ReviewApplication() {
   return (
     <>
       <DecisionDialog id={id} action={deciding} applicant={f.fullName} onClose={() => setDeciding(null)} />
+      <AssessmentDialog id={id} open={assessing} applicant={f.fullName} onClose={() => setAssessing(false)} />
       <PageHeader
         back={{ to: '/portal/manage/promotions', label: 'Promotion manager' }}
         eyebrow={`${typeLabel} #${f.promotionId}`}
         title={properName(f.appliedRank) || typeLabel}
-        description={[f.fullName, properName(f.promoComments), properName(f.unitName)].filter(Boolean).join(' · ')}
+        description={[f.fullName, STAFF_KIND_LABELS[f.promoComments] ?? properName(f.promoComments), properName(f.unitName)].filter(Boolean).join(' · ')}
         meta={<StateBadge state={f.state} />}
         actions={
           actions.length > 0 && (
@@ -96,15 +99,24 @@ function ReviewApplication() {
                   </DropdownContent>
                 </Dropdown>
               )}
-              {actions.includes('not_recommend') && (
-                <Button variant="outline" onClick={() => setDeciding('not_recommend')}>
-                  <XCircle /> Do not recommend
+              {/* Senior and junior staff: Parts II and III of their form, in place of an endorsement letter. */}
+              {f.assessForm && actions.includes('recommend') ? (
+                <Button onClick={() => setAssessing(true)}>
+                  <ClipboardPen /> Complete Parts II &amp; III
                 </Button>
-              )}
-              {actions.includes('recommend') && (
-                <Button onClick={() => setDeciding('recommend')}>
-                  <CheckCircle2 /> {ACTIONS.recommend.label}
-                </Button>
+              ) : (
+                <>
+                  {actions.includes('not_recommend') && (
+                    <Button variant="outline" onClick={() => setDeciding('not_recommend')}>
+                      <XCircle /> Do not recommend
+                    </Button>
+                  )}
+                  {actions.includes('recommend') && (
+                    <Button onClick={() => setDeciding('recommend')}>
+                      <CheckCircle2 /> {ACTIONS.recommend.label}
+                    </Button>
+                  )}
+                </>
               )}
             </>
           )
@@ -112,9 +124,9 @@ function ReviewApplication() {
       />
 
       <div className="mb-5 rounded-2xl border bg-white p-4">
-        <ol className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-7">
-          {STEPS.map((label, i) => {
-            const n = i + 1
+        {/* Senior and junior staff: head of department → Directorate of HR → decision. */}
+        <ol className={cn('grid gap-x-2 gap-y-3', f.staffRoute ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-7')}>
+          {steps.map(({ level: n, label }) => {
             const final = level >= 7
             const done = n < level || (final && n === 7)
             const here = n === level && !final
@@ -166,8 +178,13 @@ function ReviewApplication() {
             </CardBody>
           </Card>
 
-          <PapersCard papers={f.papers} docHref={docHref} />
-          <DossierCard details={d} skip={['presentRank', 'prEdate', 'presentRankIfany', 'ppEdate']} />
+          <PapersCard papers={f.papers} docHref={docHref} staffRoute={Boolean(f.staffRoute)} />
+          {f.assessment && <AssessmentCard assessment={f.assessment} note="Your assessment, forwarded to the Directorate of Human Resource in confidence. The applicant does not see it." />}
+          {hasStaffForm(d) ? (
+            <StaffFormCard details={d} applicant={{ fullName: f.fullName, staffNo: f.staffNo }} />
+          ) : (
+            <DossierCard details={d} skip={['presentRank', 'prEdate', 'presentRankIfany', 'ppEdate']} staffRoute={Boolean(f.staffRoute)} />
+          )}
         </div>
 
         <Card className="self-start lg:sticky lg:top-4">
@@ -181,7 +198,7 @@ function ReviewApplication() {
                   <li key={t.id}>
                     <span className={cn('absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-white', dot(Number(t.activity)))} />
                     <p className="text-sm font-semibold text-slate-800">
-                      {t.stageActivity} <span className="font-normal text-muted-foreground">· {STEPS[Number(t.promoStatus) - 1] ?? `level ${t.promoStatus}`}</span>
+                      {t.stageActivity} <span className="font-normal text-muted-foreground">· {steps.find((x) => x.level === Number(t.promoStatus))?.label ?? `level ${t.promoStatus}`}</span>
                     </p>
                     {t.comments && t.comments !== t.stageActivity && <p className="text-sm break-words whitespace-pre-line text-slate-600">{t.comments}</p>}
                     {t.stageFile && (
@@ -250,6 +267,76 @@ function DecisionDialog({ id, action, applicant, onClose }: { id: string; action
       </Field>
       <Field label={needsDocument ? 'Signed endorsement document' : 'Endorsement document (optional)'} required={needsDocument} className="sm:col-span-2" hint="A signed recommendation letter or minutes, as a PDF.">
         <FileField accept=".pdf,application/pdf" endpoint="/portal/files" value={{ url: document, name: document ? 'Endorsement document' : null }} onChange={(fl) => setDocument(fl.url)} />
+      </Field>
+    </FormDialog>
+  )
+}
+
+/**
+ * Senior and junior staff: the head/supervisor's Part II (general assessment
+ * of the applicant) and Part III (recommendation). Either way the form goes to
+ * the Directorate of HR in confidence; the applicant is told only that it went.
+ */
+function AssessmentDialog({ id, open, applicant, onClose }: { id: string; open: boolean; applicant: string; onClose: () => void }) {
+  const navigate = useNavigate()
+  const blank = { strengths: '', weaknesses: '', jobKnowledge: '', interpersonal: '', punctuality: '' }
+  const [a, setA] = useState<Record<string, string>>(blank)
+  const [recommend, setRecommend] = useState<'' | 'yes' | 'no'>('')
+  const [document, setDocument] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const clear = () => (setA(blank), setRecommend(''), setDocument(null), setError(null))
+  const act = useSave(
+    () => api.post(`/portal/manage/promotions/${id}/action`, { action: recommend === 'yes' ? 'recommend' : 'not_recommend', assessment: a, document }),
+    {
+      invalidate: ['portal'],
+      success: 'Assessment forwarded to the Directorate of Human Resource',
+      onDone: () => (clear(), onClose(), navigate({ to: '/portal/manage/promotions' })),
+      onError: setError,
+    },
+  )
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => !o && (onClose(), clear())}
+      title="Parts II & III · Assessment and recommendation"
+      description={`${applicant}. Your assessment goes to the Directorate of Human Resource in confidence; the applicant does not see it.`}
+      submitLabel="Sign and forward to HR"
+      busy={act.isPending}
+      error={error}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const missing = ASSESSMENT_FIELDS.filter(([k]) => !a[k]?.trim()).map(([, , label]) => label.toLowerCase())
+        if (missing.length) return setError(`Complete your assessment: ${missing.join(', ')}.`)
+        if (!recommend) return setError('Say whether you recommend the applicant (Part III).')
+        setError(null)
+        act.mutate(undefined)
+      }}
+    >
+      <p className="text-xs font-bold tracking-wide text-slate-500 uppercase sm:col-span-2">Part II · General assessment of the applicant</p>
+      {ASSESSMENT_FIELDS.map(([key, mark, label]) => (
+        <Field key={key} label={`${mark}. ${label}`} required className="sm:col-span-2">
+          <Textarea rows={3} value={a[key]} onChange={(e) => setA((x) => ({ ...x, [key]: e.target.value }))} />
+        </Field>
+      ))}
+      <div className="sm:col-span-2">
+        <p className="mb-2 text-xs font-bold tracking-wide text-slate-500 uppercase">Part III · Recommendation</p>
+        <p className="mb-2 text-sm text-slate-700">Would you recommend the applicant for promotion/upgrading to assume higher responsibility?</p>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['yes', 'Yes, recommend', CheckCircle2, 'border-emerald-500 bg-emerald-50 text-emerald-800'],
+              ['no', 'No, do not recommend', XCircle, 'border-red-400 bg-secondary-light text-secondary-light-foreground'],
+            ] as const
+          ).map(([v, label, Icon, on]) => (
+            <label key={v} className={cn('flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-3 text-sm font-semibold transition-colors', recommend === v ? on : 'hover:border-slate-300')}>
+              <input type="radio" name="recommend" className="sr-only" checked={recommend === v} onChange={() => setRecommend(v)} />
+              <Icon className="size-4" /> {label}
+            </label>
+          ))}
+        </div>
+      </div>
+      <Field label="Signed form or letter (optional)" className="sm:col-span-2" hint="Only if you also have a signed and stamped copy. Your sign-off here is recorded with your name and the date.">
+        <FileField accept=".pdf,application/pdf" endpoint="/portal/files" value={{ url: document, name: document ? 'Signed document' : null }} onChange={(fl) => setDocument(fl.url)} />
       </Field>
     </FormDialog>
   )

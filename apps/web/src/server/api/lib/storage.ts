@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { Readable } from 'node:stream'
+import type { Context } from 'hono'
 import { AppError } from './errors'
 
 // Uploaded documents (staff certificates, CVs, NSS forms and photos) live on local
@@ -67,11 +70,34 @@ export async function saveUpload(file: File, allowed: Array<string>, maxBytes = 
 }
 
 export async function readStored(relative: string): Promise<{ data: Buffer; mime: string } | null> {
+  const found = await findStored(relative)
+  return found ? { data: await readFile(found.full), mime: found.mime } : null
+}
+
+/** A stored file, located but not read. */
+async function findStored(relative: string) {
   // Only our own generated names: YYYY/MM/<hex>.<ext>
   if (!/^\d{4}\/\d{2}\/[a-f0-9]{24}\.[a-z]{3,4}$/.test(relative)) return null
   const full = path.join(storageRoot(), relative)
   const info = await stat(full).catch(() => null)
   if (!info?.isFile()) return null
   const ext = relative.split('.').pop() ?? ''
-  return { data: await readFile(full), mime: TYPES[ext]?.mime ?? 'application/octet-stream' }
+  return { full, size: info.size, mime: TYPES[ext]?.mime ?? 'application/octet-stream' }
 }
+
+/**
+ * Sends a stored file as a stream (a 10 MB PDF is never held in memory), with
+ * an ETag so a browser that already has it gets a 304. Stored names are
+ * random and never reused, so the name itself is the ETag.
+ */
+export async function sendStored(c: Context, relative: string, headers: Record<string, string>): Promise<Response | null> {
+  const found = await findStored(relative)
+  if (!found) return null
+  const etag = `"${relative.split('/').pop()}"`
+  const common = { etag, 'x-content-type-options': 'nosniff', ...headers }
+  if (c.req.header('if-none-match') === etag) return c.body(null, 304, common)
+  const stream = Readable.toWeb(createReadStream(found.full)) as ReadableStream<Uint8Array>
+  return c.body(stream, 200, { 'content-type': found.mime, 'content-length': String(found.size), ...common })
+}
+
+export const storedMime = (relative: string) => TYPES[relative.split('.').pop() ?? '']?.mime ?? 'application/octet-stream'

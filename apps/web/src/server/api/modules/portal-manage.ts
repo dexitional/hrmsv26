@@ -13,17 +13,19 @@
 //   GET  /api/portal/manage/plans?year=   GET/PUT /api/portal/manage/plans/:id   POST /api/portal/manage/plans
 //   /api/portal/manage/procurement…  see portal-procurement.ts (heads and the staff they assign)
 //   GET  /api/portal/manage/study   GET /api/portal/manage/study/:id   POST /api/portal/manage/study/:id/decision   { approve | decline, comments }
-//   GET  /api/portal/manage/appraisals?year=     GET /api/portal/manage/appraisals/:staffNo/:year
-//   POST /api/portal/manage/appraisals/:staffNo/:year/form-a   POST /api/portal/manage/appraisals/self/:id/countersign
+//   GET  /api/portal/manage/appraisals?year=     GET /api/portal/manage/appraisals/:staffNo/:year   GET /api/portal/manage/appraisals/self/:id (print)
+//   POST /api/portal/manage/appraisals/:staffNo/:year/form-a   (supervisor's Form B; also countersigns the self-appraisal, Form A)
 import { Hono } from 'hono'
 import type { z } from 'zod'
 import { STUDY_STAGES } from '@hrms/db'
-import { PLAN_RICH_FIELDS, adviserNominationSchema, operationalPlanSchema, studyDecisionSchema, countersignSchema, formASchema, leaveDecisionSchema, portalPromotionActionSchema } from '#/lib/schemas'
+import { PLAN_RICH_FIELDS, adviserNominationSchema, operationalPlanSchema, studyDecisionSchema, formASchema, appraisalMeetingSchema, leaveDecisionSchema, portalPromotionActionSchema } from '#/lib/schemas'
 import type { PortalUser } from '#/server/portal-session-core'
-import { SUPERVISOR_SIGNED, appraisalQuestions, formASummaries, loadFormA, loadFormB, notifyStaff, saveFormA } from '../lib/appraisal'
+import { appraisee, appraiseeFormCode, formASummaries, loadFormA, loadFormB, notifyStaff, recordAppraisalStep, saveFormA } from '../lib/appraisal'
+import { FORM_TITLES, appraisalWorkflow, formCompetencies } from '#/lib/appraisal-forms'
 import { audit } from '../lib/audit'
-import { ACTIONABLE_STAGES, LEVEL_NAMES, actingLevels, headAction, loadPromotion, notifyApplicant, notifyLevelHeads, promotionState, streamPromotionFile } from '../lib/promotion'
+import { ACTIONABLE_STAGES, LEVEL_NAMES, actingLevels, headAction, loadAssessment, loadPromotion, notifyApplicant, notifyLevelHeads, promotionState, streamPromotionFile } from '../lib/promotion'
 import { exec, insert, like, one, paging, parseId, rows, scalar, withTransaction } from '../lib/db'
+import { syncLeaveLocks } from '../lib/leave-lock'
 import { AppError, notFound } from '../lib/errors'
 import { BRIEF_COLUMNS, PLACEMENT, activeStaffSql, leaveYear, nameSql, requireStaff } from '../lib/hr'
 import { inList, leaveApprovees, requireManager, teamStaff, teamUnits } from '../lib/portal'
@@ -379,6 +381,8 @@ export const portalManageRoute = new Hono()
       decision === 'approve' ? [next, me.staffNo, remark, reliever?.staffNo ?? null, id] : [next, me.staffNo, remark, id],
     )
     if (!done.affectedRows) throw new AppError('This application has already been decided.', 409)
+    // Recommended: the reliever is locked too; not recommended: the applicant's lock comes off.
+    await syncLeaveLocks([leave.staffNo, reliever?.staffNo, leave.relievedBy])
     // Into the staff member's portal inbox, as the legacy portal did.
     const words = decision === 'approve' ? 'recommended by your head and sent to the Directorate of Human Resource for approval' : `not recommended by your head${remark ? `: ${remark}` : ''}`
     inbox({
@@ -418,8 +422,13 @@ export const portalManageRoute = new Hono()
     const visible = (await visibleFiles(me)).find((f) => f.id === id)
     if (!visible) throw notFound('Application')
     const file = await loadPromotion(id)
+    // Senior and junior staff: the head of department completes Parts II and III (the assessment) instead of an endorsement letter.
+    const assessment = file?.staffRoute ? await loadAssessment(id) : null
     return c.json({
       ...file,
+      assessForm: Boolean(file?.staffRoute) && Number(file?.promoStatus) === 1,
+      // Confidential: shown back only to the head or supervisor who wrote it.
+      assessment: assessment && assessment.assessorStaffNo === me.staffNo ? assessment : null,
       canAct: visible.canAct,
       level: visible.level,
       actions: visible.canAct ? ['recommend', 'not_recommend', 'return', ...(visible.level >= 2 ? ['reverse', 'reverse_applicant'] : [])] : [],
@@ -437,11 +446,15 @@ export const portalManageRoute = new Hono()
     const d = c.req.valid('json')
     const r = await headAction(me, id, d)
     const levelName = LEVEL_NAMES[r.level]?.toLowerCase() ?? 'reviewer'
-    if (d.action === 'recommend') {
-      notifyApplicant(r.staffNo, 'Application recommended', `Your application #${id} has been recommended by the ${levelName} and moved to the next level.`)
+    if (r.staffAssessment) {
+      // The recommendation is confidential: the applicant hears only that the form went to HR.
+      notifyApplicant(r.staffNo, 'Application forwarded to HR', `Your head of department has completed their part of your application #${id} and forwarded it to the Directorate of Human Resource.`)
+    } else if (d.action === 'recommend') {
+      const onward = r.next === 4 ? 'sent to the Directorate of Human Resource' : 'moved to the next level'
+      notifyApplicant(r.staffNo, 'Application recommended', `Your application #${id} has been recommended by the ${levelName} and ${onward}.`)
       await notifyLevelHeads(id, r.next)
     } else if (d.action === 'not_recommend') {
-      notifyApplicant(r.staffNo, 'Application not recommended', `Your application #${id} was not recommended by the ${levelName}: ${d.comment}`)
+      notifyApplicant(r.staffNo, 'Application not recommended', `Your application #${id} was not recommended by the ${levelName}: ${d.comment ?? ''}`)
     } else if (d.action === 'return') {
       notifyApplicant(r.staffNo, 'Application returned to you', `The ${levelName} returned your application #${id}: ${r.label}. ${d.comment} Please resubmit on the staff portal.`)
     } else {
@@ -449,7 +462,7 @@ export const portalManageRoute = new Hono()
         notifyApplicant(r.staffNo, 'Application sent back', `The ${levelName} sent your application #${id} back for another look by the previous level, and to you: ${d.comment} You may resubmit updated documents on the staff portal.`)
       await notifyLevelHeads(id, r.next)
     }
-    audit(null, 'update', 'promotion', id, `Staff portal: ${me.fullName} (${me.staffNo}) as ${levelName}: ${r.label} — application #${id} of staff ${r.staffNo}`)
+    audit(null, 'update', 'promotion', id, `Staff portal: ${me.fullName} (${me.staffNo}) as ${levelName}: ${r.label}${r.staffAssessment ? (r.recommended ? ' (recommended)' : ' (not recommended)') : ''} — application #${id} of staff ${r.staffNo}`)
     return c.json({ ok: true, ...r })
   })
   // ------------------------------------------------------------ Study leave
@@ -677,13 +690,14 @@ export const portalManageRoute = new Hono()
 
   // ------------------------------------------------------------ Appraisals
 
-  // The team for a review year: who has a Form A from their supervisor, and
-  // whose self-appraisal (Form B) is waiting for a countersignature.
+  // The team for a review year: whose self-appraisal (Form A) is in and waiting
+  // for the supervisor's Form B, and whose Form B is done. (`formA` in the code
+  // is the supervisor's form, `formB` the self-appraisal: see lib/appraisal.ts.)
   .get('/appraisals', async (c) => {
     const me = c.get('staff')
     const year = /^20\d{2}$/.test(c.req.query('year') ?? '') ? c.req.query('year')! : String(new Date().getFullYear())
     const team = await teamStaff(me)
-    if (!team.length) return c.json({ year, data: [], counts: { toCountersign: 0, formADone: 0, formAPending: 0 } })
+    if (!team.length) return c.json({ year, data: [], counts: { toAppraise: 0, appraised: 0, selfPending: 0 } })
     const [people, formA, formB] = await Promise.all([
       rows<Record<string, any>>(
         `SELECT s.staff_no, ${nameSql()} AS full_name, j.title AS job_title, u.long_name AS unit_name, COALESCE(cp.staff_group, s.staff_group) AS staff_group
@@ -704,19 +718,38 @@ export const portalManageRoute = new Hono()
       year,
       data,
       counts: {
-        toCountersign: data.filter((d) => d.formB?.status === 1).length,
-        formADone: data.filter((d) => d.formA).length,
-        formAPending: data.filter((d) => !d.formA).length,
+        toAppraise: data.filter((d) => d.formB?.status === 1).length,
+        appraised: data.filter((d) => d.formA).length,
+        selfPending: data.filter((d) => !d.formB).length,
       },
     })
+  })
+  // A team member's self-appraisal (Form A) by id, for the printout.
+  .get('/appraisals/self/:id', async (c) => {
+    const me = c.get('staff')
+    const row = await one<{ staffNo: number }>('SELECT staff_no FROM staff_self_appraisal WHERE app_self_id = ?', [parseId(c.req.param('id'))])
+    if (!row || !(await teamStaff(me)).includes(Number(row.staffNo))) throw notFound('Self-appraisal')
+    const [form, staff] = await Promise.all([loadFormB({ id: parseId(c.req.param('id')), staffNo: row.staffNo }), requireStaff(row.staffNo)])
+    if (!form) throw notFound('Self-appraisal')
+    return c.json({ ...form, staff: appraisee(staff) })
   })
   .get('/appraisals/:staffNo/:year', async (c) => {
     const me = c.get('staff')
     const staffNo = parseId(c.req.param('staffNo'))
     const year = c.req.param('year')
     if (!(await teamStaff(me)).includes(staffNo)) throw notFound('Staff member')
-    const [staff, formA, formB, questions] = await Promise.all([requireStaff(staffNo), loadFormA(staffNo, year), loadFormB({ staffNo, year }), appraisalQuestions()])
-    return c.json({ staff, year, formA, formB, questions, supervisor: { name: me.fullName, rank: me.jobTitle } })
+    const [staff, formA, formB] = await Promise.all([requireStaff(staffNo), loadFormA(staffNo, year), loadFormB({ staffNo, year })])
+    // The official Form B for the staff member's category (the one already used, if Form B is being changed).
+    const code = formA?.formCode ?? (await appraiseeFormCode(staffNo))
+    return c.json({
+      staff,
+      year,
+      formA,
+      formB,
+      form: { code, title: FORM_TITLES[code], competencies: formCompetencies(code) },
+      workflow: appraisalWorkflow(formB, formA),
+      supervisor: { name: me.fullName, rank: me.jobTitle },
+    })
   })
   .post('/appraisals/:staffNo/:year/form-a', validate('json', formASchema), async (c) => {
     const me = c.get('staff')
@@ -724,22 +757,37 @@ export const portalManageRoute = new Hono()
     const year = c.req.param('year')
     if (!/^20\d{2}$/.test(year)) throw new AppError('Choose the year under review.', 422)
     if (!(await teamStaff(me)).includes(staffNo)) throw notFound('Staff member')
-    const count = await saveFormA(staffNo, year, c.req.valid('json'), { staffNo: me.staffNo, name: me.fullName, rank: me.jobTitle })
-    notifyStaff(staffNo, 'Appraisal - Supervisor', `Your ${year} appraisal is ready`, `${me.fullName} has completed your ${year} appraisal (Form A). Please read it on the staff portal, add your comments and sign it.`)
-    audit(null, 'update', 'appraisal', staffNo, `Staff portal: ${me.fullName} (${me.staffNo}) completed the ${year} appraisal (Form A, ${count} questions) of staff ${staffNo}`)
+    const { count, countersigned, formCode } = await saveFormA(staffNo, year, c.req.valid('json'), { staffNo: me.staffNo, name: me.fullName, rank: me.jobTitle })
+    notifyStaff(
+      staffNo,
+      'Appraisal - Supervisor',
+      `Your ${year} appraisal is ready`,
+      `${me.fullName} has completed your ${year} appraisal (Form B)${countersigned ? ' and countersigned your self-appraisal (Form A)' : ''}. Please read it on the staff portal, add your comments and sign it.`,
+    )
+    audit(
+      null,
+      'update',
+      'appraisal',
+      staffNo,
+      `Staff portal: ${me.fullName} (${me.staffNo}) completed the ${year} appraisal (Form B, ${FORM_TITLES[formCode]}, ${count} competencies)${countersigned ? ' and countersigned the self-appraisal (Form A)' : ''} of staff ${staffNo}`,
+    )
     return c.json({ ok: true })
   })
-  .post('/appraisals/self/:id/countersign', validate('json', countersignSchema), async (c) => {
+  // The appraisal process after Form B (meeting scheduled / held; next year's expectations meeting).
+  .post('/appraisals/:staffNo/:year/meeting', validate('json', appraisalMeetingSchema), async (c) => {
     const me = c.get('staff')
-    const id = parseId(c.req.param('id'))
-    const row = await one<{ staffNo: number; year: string }>('SELECT staff_no, yr_onreview AS year FROM staff_self_appraisal WHERE app_self_id = ?', [id])
-    if (!row || !(await teamStaff(me)).includes(row.staffNo)) throw notFound('Self-appraisal')
-    const done = await exec(
-      'UPDATE staff_self_appraisal SET sup_signed = ?, sup_signed_at = NOW(), supervisor_staff_no = ?, app_status = 2 WHERE app_self_id = ? AND app_status = 1',
-      [SUPERVISOR_SIGNED, me.staffNo, id],
-    )
-    if (!done.affectedRows) throw new AppError('This self-appraisal has already been countersigned.', 409)
-    notifyStaff(row.staffNo, 'Appraisal - Supervisor', `Self-appraisal countersigned`, `${me.fullName} has countersigned your ${row.year} self-appraisal (Form B).`)
-    audit(null, 'update', 'appraisal', id, `Staff portal: ${me.fullName} (${me.staffNo}) countersigned the ${row.year} self-appraisal of staff ${row.staffNo}`)
+    const staffNo = parseId(c.req.param('staffNo'))
+    const year = c.req.param('year')
+    if (!/^20\d{2}$/.test(year)) throw new AppError('Choose the year under review.', 422)
+    if (!(await teamStaff(me)).includes(staffNo)) throw notFound('Staff member')
+    const d = c.req.valid('json')
+    await recordAppraisalStep(staffNo, year, d)
+    const when = (v: string) => new Date(v).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' })
+    if (d.step === 'schedule')
+      notifyStaff(staffNo, 'Appraisal - Meeting', `Your ${year} appraisal meeting`, `${me.fullName} has scheduled a meeting to discuss your ${year} appraisal: ${when(d.at)}${d.venue ? `, ${d.venue}` : ''}.`)
+    if (d.step === 'expectations')
+      notifyStaff(staffNo, 'Appraisal - Expectations', 'Performance expectations meeting', `${me.fullName} has scheduled a meeting to discuss your performance expectations for the coming year: ${when(d.at)}${d.venue ? `, ${d.venue}` : ''}.`)
+    const what = d.step === 'schedule' ? `scheduled the ${year} appraisal meeting for ${d.at}` : d.step === 'held' ? `recorded the ${year} appraisal meeting as held on ${d.on}` : `scheduled the expectations meeting for ${d.at}`
+    audit(null, 'update', 'appraisal', staffNo, `Staff portal: ${me.fullName} (${me.staffNo}) ${what} (staff ${staffNo})`)
     return c.json({ ok: true })
   })

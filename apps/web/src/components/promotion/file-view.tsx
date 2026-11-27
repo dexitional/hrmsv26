@@ -8,21 +8,21 @@ import { Badge } from '#/components/ui/badge'
 import { Card, CardBody, CardHeader } from '#/components/ui/card'
 import { DetailList } from '#/components/admin/page'
 import { PROMOTION_DETAIL_FIELDS } from '#/lib/schemas'
-import { DETAIL_LABELS, TYPE_LABELS } from './labels'
+import { DETAIL_LABELS, TYPE_LABELS, dossierLabel, journeySteps } from './labels'
 
 type R = Record<string, any>
-const STEPS = ['Head of department', 'Dean / Director', 'Provost / Registrar', 'HR', 'Assessors', 'A&P board', 'Decision']
 
 export function StateBadge({ state }: { state: { label: string; tone: 'neutral' | 'warning' | 'info' | 'danger' | 'success' } }) {
   return <Badge tone={state.tone}>{state.label}</Badge>
 }
 
-export function Stepper({ level, stage }: { level: number; stage: number }) {
+/** The file's approval path (senior and junior staff: head of department → HR → decision). */
+export function Stepper({ level, stage, staffRoute = false }: { level: number; stage: number; staffRoute?: boolean }) {
   const final = level >= 7
+  const steps = journeySteps(staffRoute)
   return (
-    <ol className="grid grid-cols-4 gap-y-4 sm:grid-cols-7">
-      {STEPS.map((step, i) => {
-        const n = i + 1
+    <ol className={cn('grid gap-y-4', staffRoute ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-7')}>
+      {steps.map(({ level: n, label: step }, i) => {
         const done = n < level || (final && n === 7)
         const now = n === level && !final
         const flagged = now && [2, 8, 9, 10, 11, 13].includes(stage)
@@ -34,7 +34,7 @@ export function Stepper({ level, stage }: { level: number; stage: number }) {
                 done ? 'border-primary bg-primary text-white' : flagged ? 'border-amber-400 bg-warning-light text-warning-light-foreground' : now ? 'border-primary bg-white text-primary' : 'border-slate-200 bg-white text-slate-400',
               )}
             >
-              {done ? <Check className="size-3.5" /> : n}
+              {done ? <Check className="size-3.5" /> : i + 1}
             </span>
             <span className={cn('text-[0.7rem] leading-tight', now ? 'font-bold text-primary' : 'text-muted-foreground')}>{step}</span>
           </li>
@@ -62,7 +62,7 @@ export function FileView({ file, docHref }: { file: R; docHref: (path: string) =
       <Card>
         <CardHeader title="Where it is" description={file.state?.label} />
         <CardBody>
-          <Stepper level={Number(file.promoStatus)} stage={Number(file.stageStatus)} />
+          <Stepper level={Number(file.promoStatus)} stage={Number(file.stageStatus)} staffRoute={Boolean(file.staffRoute)} />
         </CardBody>
       </Card>
 
@@ -94,7 +94,7 @@ export function FileView({ file, docHref }: { file: R; docHref: (path: string) =
         </Card>
       </div>
 
-      <PapersCard papers={file.papers} docHref={docHref} />
+      <PapersCard papers={file.papers} docHref={docHref} staffRoute={Boolean(file.staffRoute)} />
       <DossierCard details={file.details} />
 
       <Card>
@@ -129,11 +129,11 @@ export function FileView({ file, docHref }: { file: R; docHref: (path: string) =
 }
 
 /** The papers listed with the application (title, DOI or link, PDF). */
-export function PapersCard({ papers, docHref }: { papers: Array<R> | undefined; docHref: (path: string) => string }) {
+export function PapersCard({ papers, docHref, staffRoute = false }: { papers: Array<R> | undefined; docHref: (path: string) => string; staffRoute?: boolean }) {
   if (!papers?.length) return null
   return (
     <Card>
-      <CardHeader title={`Papers (${papers.length})`} />
+      <CardHeader title={`${staffRoute ? 'Supporting documents' : 'Papers'} (${papers.length})`} />
       <ul className="divide-y">
         {papers.map((p, i) => (
           <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3">
@@ -154,8 +154,8 @@ export function PapersCard({ papers, docHref }: { papers: Array<R> | undefined; 
   )
 }
 
-/** The senior member's dossier: only the sections they filled in (old-portal answers are rich text). */
-export function DossierCard({ details, skip = [] }: { details: R | null | undefined; skip?: Array<string> }) {
+/** The applicant's dossier: only the sections they filled in (old-portal answers are rich text), worded as their form asked. */
+export function DossierCard({ details, skip = [], staffRoute = false }: { details: R | null | undefined; skip?: Array<string>; staffRoute?: boolean }) {
   const d = (details ?? {}) as R
   const filled = PROMOTION_DETAIL_FIELDS.filter((k) => d[k] && !skip.includes(k))
   if (!filled.length) return null
@@ -165,7 +165,7 @@ export function DossierCard({ details, skip = [] }: { details: R | null | undefi
       <CardBody className="space-y-5">
         {filled.map((k) => (
           <div key={k}>
-            <p className="eyebrow mb-1">{DETAIL_LABELS[k].label}</p>
+            <p className="eyebrow mb-1">{(staffRoute ? dossierLabel(k, 'staff') : DETAIL_LABELS[k]).label}</p>
             {/<[a-z][\s\S]*>/i.test(String(d[k])) ? (
               <div className="prose-sm max-w-none overflow-x-auto text-sm text-slate-700 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: d[k] }} />
             ) : (

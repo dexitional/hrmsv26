@@ -23,13 +23,13 @@ import { PORTAL_COOKIE, PORTAL_TTL_SECONDS, SWITCH_TTL_SECONDS } from '#/server/
 import { getPortalUser, signStaffToken } from '#/server/portal-session-core'
 import { SESSION_COOKIE, SESSION_TTL_SECONDS } from '#/server/session'
 import { signSessionToken } from '#/server/session-core'
-import { audit } from '../lib/audit'
+import { loginAudit, trackLoginAttempt } from '../lib/login-audit'
 import { exec, one } from '../lib/db'
 import { AppError } from '../lib/errors'
 import { ACTIVE_IN } from '../lib/hr'
 import { normalizeEmail, normalizePhone, notify } from '../lib/messaging'
 import { portalUser, requireStaffUser } from '../lib/portal'
-import { clientIp, rateLimit } from '../lib/rate-limit'
+import { rateLimit } from '../lib/rate-limit'
 import { validate } from '../lib/validate'
 
 const CODE_MINUTES = 10
@@ -43,14 +43,15 @@ const safeNext = (value: string | undefined) => (value && value.startsWith('/por
 
 /** `actor`: the administrator using switched access (Admin → Staff → Switch Access). */
 export async function startStaffSession(c: Context, staffNo: number, method: 'google' | 'code' | 'admin' | 'dev' | 'switch', actor?: number) {
-  setCookie(c, PORTAL_COOKIE, await signStaffToken(staffNo, actor), {
+  const token = await signStaffToken(staffNo, actor)
+  await loginAudit(c, { audience: 'staff', method, outcome: 'success', staffNo, userId: actor ?? c.get('user')?.id })
+  setCookie(c, PORTAL_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'Lax',
     path: '/',
     maxAge: actor ? SWITCH_TTL_SECONDS : PORTAL_TTL_SECONDS,
   })
-  void exec('INSERT INTO hrms_staff_logins (staff_no, method, ip) VALUES (?, ?, ?)', [staffNo, method, clientIp(c).slice(0, 64)]).catch(() => undefined)
 }
 
 /** An active staff member by staff number, UCC email or personal email. */
@@ -108,24 +109,27 @@ export const portalAuthRoute = new Hono()
     return c.json({ sent: true, message: `We sent a 6-digit code to ${to.join(' and ')}.` })
   })
 
-  .post('/verify', rateLimit('portal-verify', 20, 900), validate('json', verifySchema), async (c) => {
+  .post('/verify', trackLoginAttempt('staff', 'code'), rateLimit('portal-verify', 20, 900), validate('json', verifySchema), async (c) => {
     const { identifier, code } = c.req.valid('json')
     const staff = await findStaff(identifier)
-    const wrong = new AppError('That code is not right or has expired. Request a new one.', 401)
-    if (!staff) throw wrong
+    const wrong = async (): Promise<never> => {
+      await loginAudit(c, { audience: 'staff', method: 'code', outcome: 'failure', staffNo: staff?.staffNo, reason: 'Invalid or expired code' })
+      throw new AppError('That code is not right or has expired. Request a new one.', 401)
+    }
+    if (!staff) return wrong()
     const row = await one<{ id: number; codeHash: string; attempts: number }>(
       'SELECT id, code_hash, attempts FROM hrms_staff_codes WHERE staff_no = ? AND used_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
       [staff.staffNo],
     )
-    if (!row || row.attempts >= MAX_ATTEMPTS) throw wrong
+    if (!row || row.attempts >= MAX_ATTEMPTS) return wrong()
     const expected = Buffer.from(row.codeHash, 'hex')
     const given = Buffer.from(hash(staff.staffNo, code), 'hex')
     if (!timingSafeEqual(expected, given)) {
       await exec('UPDATE hrms_staff_codes SET attempts = attempts + 1 WHERE id = ?', [row.id])
-      throw wrong
+      return wrong()
     }
     const used = await exec('UPDATE hrms_staff_codes SET used_at = NOW() WHERE id = ? AND used_at IS NULL', [row.id])
-    if (!used.affectedRows) throw wrong
+    if (!used.affectedRows) return wrong()
     await startStaffSession(c, staff.staffNo, 'code')
     return c.json({ ok: true })
   })
@@ -140,7 +144,9 @@ export const portalAuthRoute = new Hono()
     return c.redirect(next, 302)
   })
 
-  .post('/logout', (c) => {
+  .post('/logout', async (c) => {
+    const staff = await portalUser(c)
+    if (staff) await loginAudit(c, { audience: 'staff', method: 'session', outcome: 'success', staffNo: staff.staffNo, userId: staff.switchedBy?.id, logout: true })
     deleteCookie(c, PORTAL_COOKIE, { path: '/' })
     return c.json({ ok: true })
   })
@@ -155,8 +161,8 @@ export const portalAuthRoute = new Hono()
   .post('/switch-back', requireStaffUser, async (c) => {
     const staff = c.get('staff')
     if (!staff.switchedBy) throw new AppError('This is not a switched session.', 409)
+    await loginAudit(c, { audience: 'staff', method: 'switch', outcome: 'success', staffNo: staff.staffNo, userId: staff.switchedBy.id, logout: true })
     deleteCookie(c, PORTAL_COOKIE, { path: '/' })
-    audit({ id: staff.switchedBy.id } as never, 'switch', 'staff', staff.staffNo, `Switched back from the staff portal access of ${staff.fullName} (${staff.staffNo})`)
     return c.json({ ok: true, to: `/admin/staff/${staff.staffNo}` })
   })
 
@@ -168,7 +174,9 @@ export const portalAuthRoute = new Hono()
     const account = await one<{ id: number }>('SELECT id FROM hrms_users WHERE staff_no = ? AND is_active = 1 LIMIT 1', [staff.staffNo])
     if (!account) throw new AppError('You do not have an HRMS admin account.', 403)
     await exec('UPDATE hrms_users SET last_login_at = NOW() WHERE id = ?', [account.id])
-    setCookie(c, SESSION_COOKIE, await signSessionToken(account.id), {
+    const token = await signSessionToken(account.id)
+    await loginAudit(c, { audience: 'admin', method: 'portal', outcome: 'success', userId: account.id, staffNo: staff.staffNo })
+    setCookie(c, SESSION_COOKIE, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'Lax',

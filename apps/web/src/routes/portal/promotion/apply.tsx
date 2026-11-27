@@ -25,7 +25,11 @@ function Apply() {
         back={{ to: '/portal/promotion', label: 'Promotion' }}
         eyebrow={draft ? `Draft #${draft}` : 'New application'}
         title={t === 1 ? 'Apply for contract renewal' : 'Apply for promotion'}
-        description="Your head of department receives it first, then your dean or director, provost or registrar, and the Directorate of Human Resource."
+        description={
+          info.data?.staffRoute
+            ? 'Your head of department receives it first, then the Directorate of Human Resource.'
+            : 'Your head of department receives it first, then your dean or director, provost or registrar, and the Directorate of Human Resource.'
+        }
       />
       {!info.data || (draft && !existing.data) ? (
         <FormSkeleton />

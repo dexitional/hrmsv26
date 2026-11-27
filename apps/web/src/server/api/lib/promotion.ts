@@ -8,6 +8,10 @@
 //                 8 / 9 / 11 / 10 returned to the applicant for a new CV /
 //                 papers / application form / all three · 13 / 14 sent back a level
 //
+// Senior and junior staff (SS, JS) take a shorter path: head of department,
+// then straight to the Directorate of HR (1 → 4); the dean and provost levels
+// are for senior members.
+//
 // The level that acts is promo_status (1–3); which unit's head that is comes
 // from the file's unit: its own head (1), the unit it reports to — the
 // faculty if it has one, otherwise its parent (2) — and the college, or the
@@ -23,6 +27,7 @@ import { cleanHtml } from './rich-text'
 import { readStored } from './storage'
 import { nameSql } from './hr'
 import { inbox } from './inbox'
+import { properName } from '#/lib/text-case'
 
 export const RETURN_REASONS: Record<number, { label: string; resubmit: string }> = {
   8: { label: 'Re-submit Curriculum Vitae (CV)', resubmit: 'Updated CV Uploaded' },
@@ -34,6 +39,13 @@ export const RETURN_REASONS: Record<number, { label: string; resubmit: string }>
 export const ACTIONABLE_STAGES = [0, 1, 3, 13, 14]
 export const RETURNED_STAGES = [8, 9, 10, 11]
 export const LEVEL_NAMES: Record<number, string> = { 1: 'Head of department', 2: 'Dean / Director', 3: 'Provost / Registrar' }
+
+/** Senior and junior staff: their files go from the head of department to the Directorate of HR. */
+export const viaHodOnly = (staffGroup: string | null | undefined) => ['SS', 'JS'].includes(String(staffGroup ?? '').toUpperCase())
+/** The level a recommendation sends a file to. */
+export const nextLevel = (staffGroup: string | null | undefined, level: number) => (viaHodOnly(staffGroup) && level === 1 ? 4 : level + 1)
+/** The file's category: as recorded on it when it was made, else the applicant's current one. */
+const ROUTE_GROUP_SQL = `COALESCE(NULLIF(p.staff_group, ''), (SELECT COALESCE(cp.staff_group, rs.staff_group) FROM staff rs LEFT JOIN promotion cp ON cp.id = rs.promo_id WHERE rs.staff_no = p.staff_no))`
 
 export interface UnitNode {
   id: number
@@ -125,7 +137,7 @@ export function promotionState(p: { promoStatus: number; stageStatus: number; re
 
 export async function loadPromotion(id: number) {
   const p = await one<Record<string, any>>(
-    `SELECT p.*, ${nameSql()} AS full_name, j.title AS applied_rank, cj.title AS current_rank, u.long_name AS unit_name
+    `SELECT p.*, ${nameSql()} AS full_name, j.title AS applied_rank, cj.title AS current_rank, u.long_name AS unit_name, ${ROUTE_GROUP_SQL} AS route_group
        FROM staff_promotion p JOIN staff s ON s.staff_no = p.staff_no LEFT JOIN job j ON j.id = p.position_id
        LEFT JOIN job cj ON cj.id = p.job_id LEFT JOIN unit u ON u.id = p.unit_id WHERE p.promotion_id = ?`,
     [id],
@@ -144,7 +156,8 @@ export async function loadPromotion(id: number) {
   ])
   // Old-portal dossiers were typed in a rich-text editor: keep only safe HTML.
   const cleaned = details ? Object.fromEntries(Object.entries(details).map(([k, v]) => [k, typeof v === 'string' && /<[a-z][\s\S]*>/i.test(v) ? cleanHtml(v) : v])) : null
-  return { ...p, staffNo: Number(p.staffNo), state: promotionState(p as never), details: cleaned, papers, trail } as Record<string, any>
+  // staffRoute: a senior / junior staff file (head of department → Directorate of HR).
+  return { ...p, staffNo: Number(p.staffNo), state: promotionState(p as never), staffRoute: viaHodOnly(p.routeGroup), details: cleaned, papers, trail } as Record<string, any>
 }
 
 // ---------------------------------------------------------------- Writing (applicant)
@@ -152,7 +165,7 @@ export async function loadPromotion(id: number) {
 
 type Apply = z.output<typeof promotionApplySchema>
 const cut = (v: string | null | undefined, n: number) => (v ? v.slice(0, n) : null)
-const DETAIL_LIMITS: Record<string, number> = { presentRank: 150, presentRankIfany: 150, prEdate: 20, ppEdate: 20, areaSpecialization: 2000 }
+const DETAIL_LIMITS: Record<string, number> = { presentRank: 150, presentRankIfany: 150, prEdate: 20, ppEdate: 20, areaSpecialization: 2000, highestQualification: 2000, lastDepartment: 150 }
 const toSnake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 
 /** Short particulars are plain text; the dossier answers are rich text, cleaned to safe HTML. */
@@ -182,24 +195,79 @@ async function writePapers(conn: Parameters<typeof exec>[2], staffNo: number, pr
  * rank with the date it took effect.
  */
 export async function applicantParticulars(staffNo: number) {
-  const p = await one<{ dept: string | null; college: string | null; email: string | null; tel: string | null; presentRank: string | null; prEdate: string | null }>(
+  const p = await one<{
+    dept: string | null
+    college: string | null
+    email: string | null
+    tel: string | null
+    presentRank: string | null
+    prEdate: string | null
+    dob: string | null
+    grade: string | null
+    notch: string | null
+    staffGroup: string | null
+  }>(
     `SELECT u.long_name AS dept, COALESCE(cu.long_name, pu.long_name) AS college, LOWER(TRIM(s.ucc_mail)) AS email, s.phone AS tel,
-            j.title AS present_rank, NULLIF(cp.appoint_date, '0000-00-00') AS pr_edate
+            j.title AS present_rank, NULLIF(cp.appoint_date, '0000-00-00') AS pr_edate, NULLIF(s.dob, '0000-00-00') AS dob,
+            g.grade, g.notch, COALESCE(cp.staff_group, s.staff_group) AS staff_group
        FROM staff s LEFT JOIN promotion cp ON cp.id = s.promo_id
        LEFT JOIN unit u ON u.id = COALESCE(cp.unit_id, s.unit_id)
        LEFT JOIN unit cu ON cu.id = NULLIF(u.college_id, u.id) LEFT JOIN unit pu ON pu.id = NULLIF(u.parent_id, u.id)
        LEFT JOIN job j ON j.id = COALESCE(cp.job_id, s.job_id)
+       LEFT JOIN scale g ON g.id = COALESCE(cp.scale_id, s.scale_id)
       WHERE s.staff_no = ?`,
     [staffNo],
   )
-  return p ? { ...p, prEdate: p.prEdate ? String(p.prEdate).slice(0, 10) : null } : null
+  if (!p) return null
+  // The senior and junior staff form also asks for the highest qualification and the last department served.
+  const [cert, lastUnit] = await Promise.all([
+    one<{ qualify: string | null; specialize: string | null; institution: string | null; year: string | null }>(
+      `SELECT qualify, specialize, institution, YEAR(COALESCE(NULLIF(grad_date, '0000-00-00'), NULLIF(end_date, '0000-00-00'))) AS year
+         FROM certificate WHERE staff_no = ? AND active = '1'
+        ORDER BY FIELD(cert_rate, 'PHD', 'MASTERS', 'DEGREE', 'POST-DIPLOMA', 'HND', 'DIPLOMA', 'PROFESSIONAL') = 0,
+                 FIELD(cert_rate, 'PHD', 'MASTERS', 'DEGREE', 'POST-DIPLOMA', 'HND', 'DIPLOMA', 'PROFESSIONAL'), grad_date DESC LIMIT 1`,
+      [staffNo],
+    ),
+    one<{ name: string | null }>(
+      `SELECT f.long_name AS name FROM transfer t JOIN unit f ON f.id = t.from_unit
+        WHERE t.staff_no = ? AND COALESCE(t.flag_delete, 0) = 0 ORDER BY t.transfer_date DESC LIMIT 1`,
+      [staffNo],
+    ),
+  ])
+  const qualification = cert
+    ? [properName(cert.qualify), cert.specialize ? `(${properName(cert.specialize)})` : '', cert.institution ? `, ${properName(cert.institution)}` : '', cert.year ? `, ${cert.year}` : ''].join(' ').replace(/\s+,/g, ',').replace(/\s+/g, ' ').trim()
+    : ''
+  return {
+    ...p,
+    prEdate: p.prEdate ? String(p.prEdate).slice(0, 10) : null,
+    dob: p.dob ? String(p.dob).slice(0, 10) : null,
+    salaryScale: [p.grade, p.notch ? `step ${p.notch}` : ''].filter(Boolean).join(', ') || null,
+    highestQualification: qualification || null,
+    lastDepartment: properName(lastUnit?.name) || null,
+  }
 }
 
-/** Contract renewal is for senior members; their promotion form needs a signature before it is submitted. */
+const blankHtml = (v: string | null | undefined) => !v || !v.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+
+/**
+ * Contract renewal is for senior members. Every promotion form (senior
+ * members', and senior and junior staff's) needs a signature before it is
+ * submitted; senior members must also send their papers.
+ */
 export function checkApplicant(me: PortalUser, d: Apply) {
   const sm = me.staffGroup === 'SM'
   if (d.type === 1 && !sm) throw new AppError('Contract renewal applications are for senior members.', 403)
+  // Senior members sign with a picture of their signature; senior and junior staff tick the declaration.
   if (sm && d.type === 0 && d.submit && !d.signature) throw new AppError('Upload your signature (a picture of it) before you submit.', 422)
+  if (!sm && d.type === 0 && d.submit && !d.consent) throw new AppError('Tick the declaration to confirm and consent to your application before you submit.', 422)
+  if (sm && d.type === 0 && d.submit && !d.papersFile && d.papers.length === 0) throw new AppError('Add your papers before you submit.', 422)
+  // Senior and junior staff: Part I of their form, sent with certificate(s) and CV.
+  if (!sm && d.type === 0 && d.submit) {
+    if (!d.details.highestQualification?.trim()) throw new AppError('Give your highest academic/professional qualification.', 422)
+    if (blankHtml(d.details.dutiesPerformed)) throw new AppError('Describe the duties performed in your current designation.', 422)
+    if (blankHtml(d.details.justification)) throw new AppError('Give your justification for promotion.', 422)
+    if (!d.papers.some((p) => p.file)) throw new AppError('Attach your certificate(s) before you submit.', 422)
+  }
 }
 
 /** Creates a draft or a submitted application, or (id given) updates a draft. */
@@ -264,6 +332,17 @@ export async function saveApplication(me: PortalUser, d: Apply, draftId: number 
       ...details,
       presentRank: details.presentRank ?? cut(part?.presentRank, 150),
       prEdate: details.prEdate ?? part?.prEdate ?? null,
+      // Senior and junior staff form: particulars as at the application.
+      ...(viaHodOnly(current.staffGroup)
+        ? {
+            staffCategory: cut(current.staffGroup, 2),
+            dob: part?.dob ?? null,
+            salaryScale: cut(part?.salaryScale, 80),
+            // The declaration ticked on submitting stands for the signature.
+            consentName: submitting && d.consent ? cut(me.fullName, 150) : null,
+            consentAt: submitting && d.consent ? new Date() : null,
+          }
+        : {}),
     }
     const existing = await one<{ id: number }>('SELECT id FROM promotion_data WHERE promo_id = ? ORDER BY id DESC LIMIT 1', [id], conn)
     if (existing) {
@@ -324,8 +403,8 @@ type Action = z.output<typeof portalPromotionActionSchema>
 
 /** A head's decision at their level, written as the old portal wrote it. */
 export async function headAction(me: PortalUser, id: number, d: Action) {
-  const p = await one<{ staffNo: string; promoStatus: number; stageStatus: number; type: number; unitId: number | null }>(
-    'SELECT staff_no, promo_status, stage_status, type, unit_id FROM staff_promotion WHERE promotion_id = ?',
+  const p = await one<{ staffNo: string; promoStatus: number; stageStatus: number; type: number; unitId: number | null; routeGroup: string | null }>(
+    `SELECT p.staff_no, p.promo_status, p.stage_status, p.type, p.unit_id, ${ROUTE_GROUP_SQL} AS route_group FROM staff_promotion p WHERE p.promotion_id = ?`,
     [id],
   )
   if (!p) throw new AppError('Application not found.', 404)
@@ -337,7 +416,30 @@ export async function headAction(me: PortalUser, id: number, d: Action) {
   let stage = Number(p.stageStatus)
   let label: string
   let returned = 0
-  if (d.action === 'recommend') (next = level + 1, (stage = 1), (label = 'Approved'))
+  let comment = d.comment ?? ''
+  const deciding = d.action === 'recommend' || d.action === 'not_recommend'
+  // Senior and junior staff: the head/supervisor completes Parts II and III of
+  // their form and forwards it to the Directorate of HR under confidential
+  // cover, recommended or not. The applicant's trail shows only that it went.
+  const staffAssessment = deciding && viaHodOnly(p.routeGroup) && level === 1
+  if (staffAssessment) {
+    const a = d.assessment
+    const missing = (
+      [
+        ['strengths', 'strength(s)'],
+        ['weaknesses', 'weakness(es)'],
+        ['jobKnowledge', 'knowledge on the job'],
+        ['interpersonal', 'interpersonal relations'],
+        ['punctuality', 'punctuality and dependability'],
+      ] as const
+    ).filter(([k]) => !a?.[k]?.trim())
+    if (missing.length) throw new AppError(`Complete your assessment of the applicant: ${missing.map(([, w]) => w).join(', ')}.`, 422)
+    ;(next = 4), (stage = 1), (label = 'Assessed and forwarded to the Directorate of HR')
+    comment = 'The head/supervisor’s assessment and recommendation were forwarded to the Directorate of Human Resource under confidential cover.'
+  } else if (deciding && !d.document) {
+    // As the old portal required: a recommendation either way comes with the signed endorsement (PDF).
+    throw new AppError('Upload the signed endorsement document (PDF).', 422)
+  } else if (d.action === 'recommend') ((next = nextLevel(p.routeGroup, level)), (stage = 1), (label = 'Approved'))
   else if (d.action === 'not_recommend') ((stage = 2), (label = 'Disapproved'))
   else if (d.action === 'return') ((stage = Number(d.returnWhat)), (label = RETURN_REASONS[stage]!.label), (returned = 1))
   else {
@@ -355,11 +457,33 @@ export async function headAction(me: PortalUser, id: number, d: Action) {
     if (!done.affectedRows) throw new AppError('Someone else has just acted on this application. Reload to see where it is.', 409)
     await exec(
       'INSERT INTO promo_activities (unit_id, user_id, promotion_id, stage_activity, comments, promo_status, activity, stage_file, type, returned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [me.unitId, me.staffNo, id, label, d.comment, next, stage, d.document ?? null, p.type, returned],
+      // The staff assessment's document stays with the assessment (confidential).
+      [me.unitId, me.staffNo, id, label, comment, next, stage, staffAssessment ? null : (d.document ?? null), p.type, returned],
       conn,
     )
+    if (staffAssessment) {
+      const a = d.assessment!
+      await exec(
+        `INSERT INTO hrms_promotion_assessments (promotion_id, assessor_staff_no, assessor_name, strengths, weaknesses, job_knowledge, interpersonal, punctuality, recommend, document)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE assessor_staff_no = VALUES(assessor_staff_no), assessor_name = VALUES(assessor_name), strengths = VALUES(strengths),
+           weaknesses = VALUES(weaknesses), job_knowledge = VALUES(job_knowledge), interpersonal = VALUES(interpersonal),
+           punctuality = VALUES(punctuality), recommend = VALUES(recommend), document = VALUES(document)`,
+        [id, me.staffNo, me.fullName, a.strengths, a.weaknesses, a.jobKnowledge, a.interpersonal, a.punctuality, d.action === 'recommend' ? 1 : 0, d.document ?? null],
+        conn,
+      )
+    }
   })
-  return { staffNo: Number(p.staffNo), next, stage, label, level }
+  return { staffNo: Number(p.staffNo), next, stage, label, level, staffAssessment, recommended: d.action === 'recommend' }
+}
+
+/**
+ * The head/supervisor's Parts II and III on a senior or junior staff file.
+ * Confidential: for HR, and for the head who wrote it; never the applicant.
+ */
+export async function loadAssessment(id: number) {
+  const a = await one<Record<string, any>>('SELECT * FROM hrms_promotion_assessments WHERE promotion_id = ?', [id])
+  return a ? ({ ...a, recommend: Boolean(Number(a.recommend)), assessorStaffNo: Number(a.assessorStaffNo) } as Record<string, any> & { recommend: boolean; assessorStaffNo: number }) : null
 }
 
 // ---------------------------------------------------------------- Notices and documents
