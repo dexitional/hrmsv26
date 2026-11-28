@@ -9,7 +9,7 @@ dist/
 .env.*
 !.env.example
 .DS_Store
-
+files/forms/
 # Uploaded files (staff documents, NSS forms and photos)
 apps/web/storage/
 
