@@ -1,5 +1,6 @@
 // Staff records (legacy `staff` table) and their personal documents (`doc`).
-//   GET  /api/staff?tab=active|inactive|contract&q=&unit=&job=&group=&gender=&status=&page=
+//   GET  /api/staff?tab=active|inactive|contract&q=&unit=&job=&group=&gender=&status=&sort=name|age&page=
+//                                    (default order: highest staff number first)
 //   GET  /api/staff/next-number      the number a new staff member would get
 //   GET  /api/staff/:staffNo         full profile with history
 //   POST /api/staff                  create (new staff are numbered automatically)
@@ -181,8 +182,9 @@ export const staffRoute = new Hono()
     if (q.gender) (where.push('s.gender = ?'), params.push(q.gender))
     if (q.status) (where.push('s.staff_status = ?'), params.push(q.status))
     const base = `FROM staff s ${PLACEMENT} WHERE ${where.join(' AND ')}`
+    // Default: highest staff number first (newest appointments on top).
     const sort =
-      q.sort === 'number' ? 's.staff_no DESC' : q.sort === 'age' ? 's.dob ASC' : `${plainNameSql()} ASC`
+      q.sort === 'name' ? `${plainNameSql()} ASC` : q.sort === 'age' ? 's.dob ASC' : 's.staff_no DESC'
     const [data, total, counts] = await Promise.all([
       rows(`SELECT ${BRIEF_COLUMNS}, s.exit_date, s.exit_remark ${base} AND ${TAB_SQL[tab]} ORDER BY ${sort} LIMIT ? OFFSET ?`, [
         ...params,
