@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { CalendarClock, CheckCircle2, Clock, GraduationCap, Mail, MessageSquareText, Play, Send, ServerCog, TriangleAlert, XCircle } from 'lucide-react'
+import { BellRing, CalendarClock, CheckCircle2, Clock, GraduationCap, Mail, MessageSquareText, Play, Send, ServerCog, TriangleAlert, XCircle } from 'lucide-react'
 import { cn } from '@hrms/ui'
 import { api } from '#/lib/api-client'
 import type { Page } from '#/lib/api-client'
@@ -10,6 +10,7 @@ import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card, CardBody, CardHeader } from '#/components/ui/card'
 import { Input, NativeSelect } from '#/components/ui/input'
+import { Switch } from '#/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { useConfirm } from '#/components/admin/confirm'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar } from '#/components/admin/data-table'
@@ -40,6 +41,15 @@ const KINDS: Record<string, string> = {
   circular: 'Circular',
   test: 'Test',
 }
+interface Setting {
+  kind: string
+  label: string
+  when: string
+  channels: Array<'sms' | 'email'>
+  sms: boolean
+  email: boolean
+}
+
 const STATUS_TONE: Record<string, 'success' | 'brand' | 'danger' | 'neutral' | 'warning'> = {
   sent: 'success',
   simulated: 'brand',
@@ -144,7 +154,7 @@ function JobCard({
                   ))}
                   {sends.map(([k, v]) => {
                     const [channel, outcome] = k.split('_') as [string, string]
-                    const words: Record<string, string> = { duplicate: 'already sent', 'no-address': 'with no number/address', simulated: 'simulated', sent: 'sent', failed: 'failed', skipped: 'not configured' }
+                    const words: Record<string, string> = { duplicate: 'already sent', 'no-address': 'with no number/address', simulated: 'simulated', sent: 'sent', failed: 'failed', skipped: 'not configured', off: 'turned off' }
                     return (
                       <Badge key={k} tone={outcome === 'failed' ? 'danger' : outcome === 'sent' ? 'success' : outcome === 'simulated' ? 'brand' : 'neutral'} dot={false}>
                         {v} {channel === 'sms' ? 'SMS' : 'email'} {words[outcome] ?? outcome}
@@ -229,6 +239,8 @@ function NotificationsPage() {
             />
           </div>
 
+          <AutomaticMessages canManage={canManage} />
+
           <div className="mb-6 grid gap-4 lg:grid-cols-2">
             <JobCard
               icon={CalendarClock}
@@ -290,6 +302,87 @@ function NotificationsPage() {
         </TabsContent>
       </Tabs>
     </>
+  )
+}
+
+function AutomaticMessages({ canManage }: { canManage: boolean }) {
+  const { data } = useQuery({ queryKey: ['notification-settings'], queryFn: () => api.get<Array<Setting>>('/notifications/settings') })
+  const save = useSave((settings: Array<Pick<Setting, 'kind' | 'sms' | 'email'>>) => api.put<Array<Setting>>('/notifications/settings', { settings }), {
+    invalidate: ['notification-settings'],
+    success: 'Notification settings saved',
+  })
+  const set = (changes: Array<Setting>) => save.mutate(changes.map(({ kind, sms, email }) => ({ kind, sms, email })))
+  const column = (channel: 'sms' | 'email') => (data ?? []).filter((m) => m.channels.includes(channel))
+  const allOn = (channel: 'sms' | 'email') => column(channel).every((m) => m[channel])
+  const offCount = (data ?? []).reduce((n, m) => n + m.channels.filter((ch) => !m[ch]).length, 0)
+  const ChannelHead = ({ channel }: { channel: 'sms' | 'email' }) => (
+    <th className="w-28 px-3 py-2 text-center">
+      <span className="flex flex-col items-center gap-1.5">
+        <span className="flex items-center gap-1">
+          {channel === 'sms' ? <MessageSquareText className="size-3.5" /> : <Mail className="size-3.5" />} {channel === 'sms' ? 'SMS' : 'Email'}
+        </span>
+        <Switch
+          aria-label={`All ${channel === 'sms' ? 'SMS' : 'email'}`}
+          title={`Turn ${allOn(channel) ? 'off' : 'on'} every automatic ${channel === 'sms' ? 'SMS' : 'email'}`}
+          checked={allOn(channel)}
+          disabled={!canManage || save.isPending || !data}
+          onCheckedChange={(on) => set(column(channel).map((m) => ({ ...m, [channel]: on })))}
+        />
+      </span>
+    </th>
+  )
+  return (
+    <Card className="mb-6">
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <BellRing className="size-4 text-secondary-foreground" /> Automatic messages
+          </span>
+        }
+        description="Choose which reminders and notices go out by SMS and by email. A channel switched off is simply not sent; the jobs still run (leave is still ended, NSS still completed)."
+        action={offCount > 0 && <Badge tone="warning">{offCount} switched off</Badge>}
+      />
+      <CardBody className="overflow-x-auto p-0">
+        <table className="w-full text-sm">
+          <thead className="border-b bg-slate-50 text-xs font-semibold text-slate-600">
+            <tr>
+              <th className="px-5 py-2 text-left">Message</th>
+              <ChannelHead channel="sms" />
+              <ChannelHead channel="email" />
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {data?.map((m) => (
+              <tr key={m.kind}>
+                <td className="px-5 py-3">
+                  <p className="font-semibold text-slate-800">{m.label}</p>
+                  <p className="text-xs text-muted-foreground">{m.when}</p>
+                </td>
+                {(['sms', 'email'] as const).map((ch) => (
+                  <td key={ch} className="px-3 py-3 text-center">
+                    {m.channels.includes(ch) ? (
+                      <Switch
+                        aria-label={`${m.label} by ${ch === 'sms' ? 'SMS' : 'email'}`}
+                        checked={m[ch]}
+                        disabled={!canManage || save.isPending}
+                        onCheckedChange={(on) => set([{ ...m, [ch]: on }])}
+                      />
+                    ) : (
+                      <span className="text-xs text-muted-foreground" title={`${m.label} is not sent by ${ch === 'sms' ? 'SMS' : 'email'}`}>
+                        —
+                      </span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="border-t px-5 py-3 text-xs text-muted-foreground">
+          Sign-in codes, security alerts, circulars and test messages are not affected. Inbox reminders on the staff portal are unchanged.
+        </p>
+      </CardBody>
+    </Card>
   )
 }
 

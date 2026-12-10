@@ -17,6 +17,7 @@ import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { EMAIL_LOGO_BASE64, EMAIL_LOGO_CID } from './email-logo'
 import { exec, one } from './db'
+import { channelEnabled } from './notification-settings'
 
 const MNOTIFY_URL = 'https://api.mnotify.com/api/sms/quick'
 const SMSONLINEGH_URL = 'https://api.smsonlinegh.com/v5/message/sms/send'
@@ -252,7 +253,8 @@ export interface Notification {
 
 export interface NotifyResult {
   channel: 'sms' | 'email'
-  status: Delivery['status'] | 'duplicate' | 'no-address'
+  /** "off": an admin switched this channel off for this kind of message (System › Notifications). */
+  status: Delivery['status'] | 'duplicate' | 'no-address' | 'off'
 }
 
 /**
@@ -267,6 +269,10 @@ export async function notify(n: Notification): Promise<Array<NotifyResult>> {
   if (n.subject && (n.html || n.text)) channels.push({ channel: 'email', to: normalizeEmail(n.email), message: n.text ?? n.subject })
 
   for (const c of channels) {
+    if (!(await channelEnabled(n.kind, c.channel))) {
+      out.push({ channel: c.channel, status: 'off' })
+      continue
+    }
     if (!c.to || !c.message) {
       out.push({ channel: c.channel, status: 'no-address' })
       continue

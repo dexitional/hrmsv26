@@ -5,6 +5,8 @@
 //   GET  /api/notifications/previews
 //   POST /api/notifications/jobs/:job/run     daily | nss (body: { year } for nss)
 //   POST /api/notifications/test              { phone?, email? }
+//   GET  /api/notifications/settings          on/off switches for automatic SMS & email
+//   PUT  /api/notifications/settings          { settings: [{ kind, sms, email }] }
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { requirePermission } from '../lib/auth'
@@ -16,6 +18,7 @@ import { birthday, disciplinaryIssued, leaveEnded, leaveReminder, greetingName, 
 import type { Message } from '../lib/templates'
 import { EMAIL_LOGO_CID, EMAIL_LOGO_DATA_URI } from '../lib/email-logo'
 import { validate } from '../lib/validate'
+import { AUTOMATIC_KINDS, AUTOMATIC_MESSAGES, notificationSwitches, saveNotificationSwitches } from '../lib/notification-settings'
 import { DAILY_HOUR_GMT, runJob } from '#/server/jobs'
 
 const TEMPLATES = ['plain', 'leave_ended', 'leave_reminder', 'birthday', 'transfer', 'disciplinary', 'nss_thanks'] as const
@@ -29,7 +32,39 @@ const testSchema = z
   })
   .refine((v) => v.phone || v.email, { message: 'Enter a phone number or an email address' })
 
+const settingsSchema = z.object({
+  settings: z
+    .array(z.object({ kind: z.enum(AUTOMATIC_KINDS as [string, ...Array<string>]), sms: z.boolean(), email: z.boolean() }))
+    .min(1)
+    .max(AUTOMATIC_KINDS.length),
+})
+
+const settingsView = async (fresh = false) => {
+  const switches = await notificationSwitches(fresh)
+  return AUTOMATIC_MESSAGES.map((m) => ({ ...m, sms: switches[m.kind]?.sms ?? true, email: switches[m.kind]?.email ?? true }))
+}
+
 export const notificationsRoute = new Hono()
+  .get('/settings', requirePermission('notifications', 'view'), async (c) => c.json(await settingsView(true)))
+  .put('/settings', requirePermission('notifications', 'manage'), validate('json', settingsSchema), async (c) => {
+    const { settings } = c.req.valid('json')
+    const before = await notificationSwitches(true)
+    const changed = settings.filter((s) => before[s.kind]?.sms !== s.sms || before[s.kind]?.email !== s.email)
+    if (changed.length) {
+      await saveNotificationSwitches(changed as Parameters<typeof saveNotificationSwitches>[0], c.get('user').id)
+      const label = (kind: string) => AUTOMATIC_MESSAGES.find((m) => m.kind === kind)?.label ?? kind
+      const describe = changed
+        .map((s) => {
+          const parts: Array<string> = []
+          if (before[s.kind]?.sms !== s.sms) parts.push(`SMS ${s.sms ? 'on' : 'off'}`)
+          if (before[s.kind]?.email !== s.email) parts.push(`email ${s.email ? 'on' : 'off'}`)
+          return `${label(s.kind)}: ${parts.join(', ')}`
+        })
+        .join('; ')
+      audit(c.get('user'), 'update', 'notification', null, `Changed automatic message settings — ${describe}`)
+    }
+    return c.json(await settingsView())
+  })
   .get('/', requirePermission('notifications', 'view'), async (c) => {
     const q = c.req.query()
     const { page, pageSize, limit, offset } = paging(q, 30)
