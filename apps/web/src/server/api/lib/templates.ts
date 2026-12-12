@@ -110,7 +110,7 @@ export function leaveEnded(m: { salute: string; type: string; startDate: string;
   const leave = `${(m.type || 'annual').toLowerCase()} leave`
   const resume = m.resumeDate ? longDate(m.resumeDate) : 'the next working day'
   return {
-    sms: `Dear ${m.salute}, your ${leave} ended on ${shortDate(m.endDate)}. Please report for duty on ${m.resumeDate ? shortDate(m.resumeDate) : 'the next working day'}. We trust you are well rested. Welcome back! ${SMS_SIGN}`,
+    sms: `Dear ${m.salute}, your ${leave} ended on ${shortDate(m.endDate)}. Please resume duty on ${m.resumeDate ? shortDate(m.resumeDate) : 'the next working day'}. Welcome back. ${SMS_SIGN}`,
     subject: `Your ${leave} has ended — resume on ${m.resumeDate ? shortDate(m.resumeDate) : 'the next working day'}`,
     html: emailLayout({
       preheader: `Please report for duty on ${resume}.`,
@@ -130,7 +130,7 @@ export function leaveReminder(m: { salute: string; type: string; endDate: string
   const resume = m.resumeDate ? longDate(m.resumeDate) : 'the next working day'
   const when = m.daysLeft === 1 ? 'tomorrow' : `in ${m.daysLeft} days`
   return {
-    sms: `Dear ${m.salute}, a gentle reminder that your ${leave} ends ${when}, on ${shortDate(m.endDate)}. You are expected to resume duty on ${m.resumeDate ? shortDate(m.resumeDate) : 'the next working day'}. ${SMS_SIGN}`,
+    sms: `Dear ${m.salute}, your ${leave} ends ${when} (${shortDate(m.endDate)}). Please resume duty on ${m.resumeDate ? shortDate(m.resumeDate) : 'the next working day'}. ${SMS_SIGN}`,
     subject: `Reminder: your ${leave} ends on ${shortDate(m.endDate)}`,
     html: emailLayout({
       preheader: `Your leave ends ${when}. You resume on ${resume}.`,
@@ -154,7 +154,7 @@ export function birthday(m: { salute: string; firstName: string; yearsOfService:
       ? ` Thank you for ${m.yearsOfService} year${m.yearsOfService === 1 ? '' : 's'} of dedicated service to the University.`
       : ' Thank you for your dedicated service to the University.'
   return {
-    sms: `Dear ${m.salute}, happy birthday! On behalf of the Directorate of Human Resource, we celebrate you today.${service} May this new year bring you good health, joy and fulfilment in all you do. ${SMS_SIGN}`,
+    sms: `Happy birthday, ${m.salute}! ${m.yearsOfService && m.yearsOfService >= 1 ? `Thank you for ${m.yearsOfService} year${m.yearsOfService === 1 ? '' : 's'} of service. ` : 'Thank you for your service. '}We wish you good health and joy. ${SMS_SIGN}`,
     subject: `Happy birthday, ${m.salute}!`,
     html: emailLayout({
       preheader: 'Warm wishes on your birthday from the Directorate of Human Resource.',
@@ -176,10 +176,9 @@ export function birthday(m: { salute: string; firstName: string; yearsOfService:
 
 // ---------------------------------------------------------------- National service
 
+// Kept short for a single SMS; unit and service dates are no longer quoted.
 export function nssThanks(m: { firstName: string; unit: string | null; startDate: string | null; endDate: string | null }): string {
-  const where = m.unit ? ` at ${properName(m.unit)}` : ''
-  const period = m.startDate && m.endDate ? ` (${shortDate(m.startDate)} - ${shortDate(m.endDate)})` : ''
-  return `Dear ${m.firstName}, as your national service with the University of Cape Coast${where} comes to an end, the Directorate of Human Resource thanks you for your dedication and hard work${period}. We wish you success and fulfilment in all that lies ahead. ${SMS_SIGN}`
+  return `Dear ${m.firstName}, thank you for your national service with UCC. We wish you success in all you do. ${SMS_SIGN}`
 }
 
 // ---------------------------------------------------------------- Transfer
@@ -188,7 +187,7 @@ export function transferEffected(m: { salute: string; fromUnit: string | null; t
   const to = properName(m.toUnit) ?? m.toUnit
   const from = m.fromUnit ? (properName(m.fromUnit) ?? m.fromUnit) : null
   return {
-    sms: `Dear ${m.salute}, please be informed that you have been transferred${from ? ` from ${from}` : ''} to ${to.toUpperCase()} with effect from ${shortDate(m.date)}. Kindly report to your new unit accordingly. ${SMS_SIGN}`,
+    sms: `Dear ${m.salute}, you are transferred to ${to} from ${shortDate(m.date)}. ${SMS_SIGN}`,
     subject: `Notice of transfer to ${to}`,
     html: emailLayout({
       preheader: `You have been transferred to ${to} with effect from ${longDate(m.date)}.`,
@@ -218,7 +217,7 @@ export function disciplinaryIssued(m: { salute: string; actionType: string; issu
   const action = ACTION_WORDS[m.actionType] ?? m.actionType.toLowerCase()
   const label = m.actionType.charAt(0) + m.actionType.slice(1).toLowerCase()
   return {
-    sms: `Dear ${m.salute}, this is to notify you that ${action} was issued against you on ${shortDate(m.issueDate)}. Please contact the Directorate of Human Resource for further details. ${SMS_SIGN}`,
+    sms: `Dear ${m.salute}, ${action} was issued to you on ${shortDate(m.issueDate)}. Please contact the HR Directorate for details. ${SMS_SIGN}`,
     subject: `Notice of disciplinary action: ${label}`,
     html: emailLayout({
       preheader: `${label} issued on ${longDate(m.issueDate)}.`,
